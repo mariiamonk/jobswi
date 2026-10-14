@@ -8,3 +8,4 @@ pytest
 email-validator
 httpx
 PyJWT
+alembic
