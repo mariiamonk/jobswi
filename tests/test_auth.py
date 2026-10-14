@@ -103,3 +103,62 @@ def test_register_user_rejects_short_password(client):
     )
 
     assert response.status_code == 422
+
+
+def test_login_returns_access_token(client):
+    client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "login@example.com",
+            "password": "example-password-123",
+        },
+    )
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "login@example.com",
+            "password": "example-password-123",
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+    assert data["token_type"] == "bearer"
+    assert isinstance(data["access_token"], str)
+    assert data["access_token"]
+
+
+def test_login_rejects_wrong_password(client):
+    client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "wrong-password@example.com",
+            "password": "example-password-123",
+        },
+    )
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "wrong-password@example.com",
+            "password": "wrong-password-456",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Неверный email или пароль"
+
+
+def test_login_rejects_unknown_email(client):
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "unknown@example.com",
+            "password": "example-password-123",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Неверный email или пароль"

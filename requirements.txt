@@ -6,4 +6,5 @@ psycopg[binary]
 argon2-cffi
 pytest
 email-validator
-httpx2
+httpx
+PyJWT

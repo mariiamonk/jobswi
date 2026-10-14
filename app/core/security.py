@@ -1,6 +1,8 @@
 import hmac
-
+from datetime import datetime, timedelta, timezone
+import jwt
 from argon2 import PasswordHasher, Type
+
 from argon2.exceptions import (
     InvalidHashError,
     VerificationError,
@@ -41,3 +43,30 @@ def verify_password(password: str, password_hash: str) -> bool:
         )
     except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
+
+
+def create_access_token(user_id: int) -> str:
+    """Создаёт JWT-токен для пользователя"""
+    expires_at = datetime.now(timezone.utc) + timedelta(
+        minutes=settings.access_token_expire_minutes
+    )
+
+    payload = {
+        "sub": str(user_id),
+        "exp": expires_at,
+    }
+
+    return jwt.encode(
+        payload,
+        settings.secret_key,
+        algorithm=settings.algorithm,
+    )
+
+
+def decode_access_token(token: str) -> dict:
+    """Проверяет JWT и возвращает данные из него"""
+    return jwt.decode(
+        token,
+        settings.secret_key,
+        algorithms=[settings.algorithm],
+    )
