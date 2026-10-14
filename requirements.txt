@@ -5,3 +5,5 @@ SQLAlchemy
 psycopg[binary]
 argon2-cffi
 pytest
+email-validator
+httpx2
