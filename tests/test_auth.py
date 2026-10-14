@@ -8,6 +8,9 @@ from app.db.models import Base
 from app.db.session import get_db
 from main import app
 
+from datetime import datetime, timedelta, timezone
+import jwt
+from app.core.config import settings
 
 @pytest.fixture
 def client():
@@ -162,3 +165,70 @@ def test_login_rejects_unknown_email(client):
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Неверный email или пароль"
+
+
+def test_me_rejects_missing_token(client):
+    response = client.get("/api/v1/auth/me")
+
+    assert response.status_code == 401
+
+
+def test_me_rejects_invalid_token(client):
+    response = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": "Bearer invalid-token"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_me_rejects_expired_token(client):
+    expired_token = jwt.encode(
+        {
+            "sub": "1",
+            "exp": datetime.now(timezone.utc) - timedelta(minutes=1),
+        },
+        settings.secret_key,
+        algorithm=settings.algorithm,
+    )
+
+    response = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {expired_token}"},
+    )
+
+    assert response.status_code == 401
+
+
+def test_me_returns_current_user(client):
+    user_data = {
+        "email": "me@example.com",
+        "password": "example-password-123",
+    }
+
+    register_response = client.post(
+        "/api/v1/auth/register",
+        json=user_data,
+    )
+    assert register_response.status_code == 201
+
+    login_response = client.post(
+        "/api/v1/auth/login",
+        json=user_data,
+    )
+    assert login_response.status_code == 200
+
+    token = login_response.json()["access_token"]
+
+    response = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+    assert data["id"] == register_response.json()["id"]
+    assert data["email"] == user_data["email"]
+    assert data["role"] == "user"
+    assert "password_hash" not in data
