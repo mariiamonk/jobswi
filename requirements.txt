@@ -4,3 +4,4 @@ pydantic-settings
 SQLAlchemy
 psycopg[binary]
 argon2-cffi
+pytest
