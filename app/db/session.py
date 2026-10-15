@@ -16,7 +16,7 @@ SessionLocal = sessionmaker(
 
 
 def get_db() -> Generator[Session, None, None]:
-    """Создаёт сессию БД для одного запроса и закрывает её после использования."""
+    """Создаёт сессию БД для одного запроса и закрывает её после использования"""
     db = SessionLocal()
 
     try:

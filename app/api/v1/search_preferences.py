@@ -27,7 +27,7 @@ def create_search_preference(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Создаёт настройку поиска для текущего пользователя."""
+    """Создаёт настройку поиска для текущего пользователя"""
 
     preference = SearchPreference(
         user_id=current_user.id,
@@ -54,7 +54,7 @@ def read_search_preferences(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Возвращает настройки поиска текущего пользователя."""
+    """Возвращает настройки поиска текущего пользователя"""
 
     statement = (
         select(SearchPreference)

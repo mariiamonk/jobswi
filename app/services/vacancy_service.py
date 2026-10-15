@@ -7,7 +7,7 @@ from app.db.models import Vacancy
 
 
 def parse_datetime(value: str | None) -> datetime | None:
-    """Преобразует дату из ответа HeadHunter в datetime."""
+    """Преобразует дату из ответа HeadHunter в datetime"""
 
     if not value:
         return None
@@ -19,7 +19,7 @@ def save_vacancies(
     db: Session,
     items: list[dict],
 ) -> int:
-    """Сохраняет вакансии HeadHunter или обновляет существующие."""
+    """Сохраняет вакансии HeadHunter или обновляет существующие"""
 
     saved_count = 0
 
