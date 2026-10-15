@@ -1,14 +1,18 @@
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-#BaseSettings — класс из pydantic-settings, который умеет загружать настройки из переменных окружения и файла .env, а также проверять их типы.
+
 class Settings(BaseSettings):
     database_url: str
     secret_key: str
     password_pepper: str
+
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
+
     hh_user_agent: str = "JobswiApp/1.0"
+    hh_client_id: str
+    hh_client_secret: str
 
     model_config = SettingsConfigDict(
         env_file=".env",

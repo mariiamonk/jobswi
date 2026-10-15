@@ -10,8 +10,8 @@ from main import app
 
 
 @pytest.fixture
-def client():
-    """Создаёт изолированную тестовую базу данных"""
+def test_database():
+    """Создаёт изолированную тестовую базу данных."""
 
     engine = create_engine(
         "sqlite://",
@@ -27,8 +27,19 @@ def client():
 
     Base.metadata.create_all(bind=engine)
 
+    try:
+        yield testing_session_local
+    finally:
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+@pytest.fixture
+def client(test_database):
+    """Создаёт тестовый HTTP-клиент приложения."""
+
     def override_get_db():
-        db = testing_session_local()
+        db = test_database()
 
         try:
             yield db
@@ -42,5 +53,3 @@ def client():
             yield test_client
     finally:
         app.dependency_overrides.clear()
-        Base.metadata.drop_all(bind=engine)
-        engine.dispose()

@@ -1,4 +1,3 @@
-
 from datetime import datetime
 
 from sqlalchemy import (
@@ -7,16 +6,12 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
+    UniqueConstraint,
     func,
     text,
 )
-from sqlalchemy.orm import (
-    DeclarativeBase,
-    Mapped,
-    mapped_column,
-    relationship,
-)
-
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 class Base(DeclarativeBase):
     """Базовый класс для моделей SQLAlchemy."""
@@ -90,4 +85,105 @@ class SearchPreference(Base):
 
     user: Mapped["User"] = relationship(
         back_populates="search_preferences",
+    )
+
+class Vacancy(Base):
+
+    __tablename__ = "vacancies"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "source",
+            "external_id",
+            name="uq_vacancies_source_external_id",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    source: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+    )
+    external_id: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+    )
+    description: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+    url: Mapped[str] = mapped_column(
+        String(1000),
+        nullable=False,
+    )
+
+    employer_name: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    area_name: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+
+    salary_from: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    salary_to: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    salary_currency: Mapped[str | None] = mapped_column(
+        String(10),
+        nullable=True,
+    )
+    salary_gross: Mapped[bool | None] = mapped_column(
+        Boolean,
+        nullable=True,
+    )
+
+    experience: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+    employment: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+    schedule: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    is_open: Mapped[bool | None] = mapped_column(
+        Boolean,
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
     )
