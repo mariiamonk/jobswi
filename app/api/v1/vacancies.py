@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.db.models import Vacancy
 from app.db.session import get_db
 from app.services.hh_service import (
     HHServiceError,
@@ -43,3 +45,52 @@ def get_vacancies(
             status_code=502,
             detail=str(error),
         ) from error
+
+
+@router.get("/saved")
+def get_saved_vacancies(
+    page: int = Query(default=0, ge=0),
+    per_page: int = Query(default=10, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    """Возвращает сохранённые вакансии из базы данных."""
+
+    query = (
+        select(Vacancy)
+        .where(Vacancy.is_open.is_(True))
+        .order_by(
+            Vacancy.published_at.desc().nullslast(),
+            Vacancy.id.desc(),
+        )
+        .offset(page * per_page)
+        .limit(per_page)
+    )
+
+    vacancies = db.scalars(query).all()
+
+    return {
+        "items": [
+            {
+                "id": vacancy.id,
+                "source": vacancy.source,
+                "external_id": vacancy.external_id,
+                "name": vacancy.name,
+                "description": vacancy.description,
+                "url": vacancy.url,
+                "employer_name": vacancy.employer_name,
+                "area_name": vacancy.area_name,
+                "salary_from": vacancy.salary_from,
+                "salary_to": vacancy.salary_to,
+                "salary_currency": vacancy.salary_currency,
+                "salary_gross": vacancy.salary_gross,
+                "experience": vacancy.experience,
+                "employment": vacancy.employment,
+                "schedule": vacancy.schedule,
+                "published_at": vacancy.published_at,
+                "is_open": vacancy.is_open,
+            }
+            for vacancy in vacancies
+        ],
+        "page": page,
+        "per_page": per_page,
+    }
