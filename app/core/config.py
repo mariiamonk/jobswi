@@ -20,5 +20,16 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    email_verification_token_expire_minutes: int = 30
+
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_starttls: bool = True
+
+    app_base_url: str = "http://localhost:8000"
+
 
 settings = Settings()

@@ -53,3 +53,25 @@ def client(test_database):
             yield test_client
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def verification_emails(monkeypatch):
+    """Подменяет отправку писем и сохраняет токены для тестов"""
+
+    sent_emails = []
+
+    def fake_send_verification_email(to_email: str, token: str):
+        sent_emails.append(
+            {
+                "email": to_email,
+                "token": token,
+            }
+        )
+
+    monkeypatch.setattr(
+        "app.api.v1.auth.send_verification_email",
+        fake_send_verification_email,
+    )
+
+    return sent_emails

@@ -1,4 +1,5 @@
 import hmac
+import hashlib
 from datetime import datetime, timedelta, timezone
 import jwt
 from argon2 import PasswordHasher, Type
@@ -70,3 +71,7 @@ def decode_access_token(token: str) -> dict:
         settings.secret_key,
         algorithms=[settings.algorithm],
     )
+
+def hash_token(token: str) -> str:
+    """Возвращает SHA-256 хеш случайного одноразового токена"""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()

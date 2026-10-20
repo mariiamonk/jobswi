@@ -17,6 +17,7 @@ def test_register_user_returns_created_user(client):
         json={
             "email": "new@example.com",
             "password": "example-password-123",
+            "name": "Maria"
         },
     )
 
@@ -26,9 +27,21 @@ def test_register_user_returns_created_user(client):
 
     assert data["email"] == "new@example.com"
     assert data["role"] == "user"
+    assert data["name"] == "Maria"
     assert "password" not in data
     assert "password_hash" not in data
 
+def test_register_user_without_name(client):
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "without-name@example.com",
+            "password": "example-password-123",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["name"] is None
 
 def test_register_user_rejects_duplicate_email(client):
     user_data = {
@@ -73,7 +86,7 @@ def test_register_user_rejects_short_password(client):
     assert response.status_code == 422
 
 
-def test_login_returns_access_token(client):
+def test_login_returns_access_token(client, verification_emails):
     client.post(
         "/api/v1/auth/register",
         json={
@@ -81,6 +94,12 @@ def test_login_returns_access_token(client):
             "password": "example-password-123",
         },
     )
+
+    verify_response = client.get(
+        "/api/v1/auth/verify-email",
+        params={"token": verification_emails[0]["token"]},
+    )
+    assert verify_response.status_code == 200
 
     response = client.post(
         "/api/v1/auth/login",
@@ -165,7 +184,7 @@ def test_me_rejects_expired_token(client):
     assert response.status_code == 401
 
 
-def test_me_returns_current_user(client):
+def test_me_returns_current_user(client, verification_emails):
     user_data = {
         "email": "me@example.com",
         "password": "example-password-123",
@@ -176,6 +195,12 @@ def test_me_returns_current_user(client):
         json=user_data,
     )
     assert register_response.status_code == 201
+
+    verify_response = client.get(
+        "/api/v1/auth/verify-email",
+        params={"token": verification_emails[0]["token"]},
+    )
+    assert verify_response.status_code == 200
 
     login_response = client.post(
         "/api/v1/auth/login",
@@ -197,3 +222,31 @@ def test_me_returns_current_user(client):
     assert data["email"] == user_data["email"]
     assert data["role"] == "user"
     assert "password_hash" not in data
+
+def test_login_rejects_unverified_email(client):
+    client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "unverified@example.com",
+            "password": "example-password-123",
+        },
+    )
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "unverified@example.com",
+            "password": "example-password-123",
+        },
+    )
+
+    assert response.status_code == 403
+
+
+def test_verify_email_rejects_invalid_token(client):
+    response = client.get(
+        "/api/v1/auth/verify-email",
+        params={"token": "invalid-token"},
+    )
+
+    assert response.status_code == 400
