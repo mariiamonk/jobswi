@@ -1,7 +1,14 @@
 import secrets
 from datetime import datetime, timedelta, timezone
-
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    Cookie,
+    Depends,
+    HTTPException,
+    Query,
+    Response,
+    status,
+)
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -10,11 +17,12 @@ from app.api.dependencies import get_current_user
 from app.core.config import settings
 from app.core.security import (
     create_access_token,
+    create_refresh_token,
     hash_password,
     hash_token,
     verify_password,
 )
-from app.db.models import Profile, User
+from app.db.models import Profile, RefreshToken, User
 from app.db.session import get_db
 from app.schemas.auth import (
     ResendVerificationRequest,
@@ -203,6 +211,7 @@ def resend_verification_email(
 )
 def login_user(
     user_data: UserLogin,
+    response: Response,
     db: Session = Depends(get_db),
 ):
     user = db.scalar(
@@ -225,12 +234,180 @@ def login_user(
             detail="Сначала подтвердите адрес электронной почты",
         )
 
+    now = datetime.now(timezone.utc)
+    refresh_token = create_refresh_token()
+
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=hash_token(refresh_token),
+            family_id=str(secrets.token_hex(16)),
+            expires_at=now + timedelta(
+                days=settings.refresh_token_expire_days
+            ),
+        )
+    )
+    db.commit()
+
+    response.set_cookie(
+        key="jobswi_refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=settings.refresh_token_cookie_secure,
+        samesite="lax",
+        max_age=settings.refresh_token_expire_days * 24 * 60 * 60,
+        path="/api/v1/auth",
+    )
+
     access_token = create_access_token(user.id)
 
     return {
         "access_token": access_token,
         "token_type": "bearer",
     }
+
+@router.post(
+    "/refresh",
+    response_model=TokenResponse,
+)
+def refresh_access_token(
+    response: Response,
+    refresh_token: str | None = Cookie(
+        default=None,
+        alias="jobswi_refresh_token",
+    ),
+    db: Session = Depends(get_db),
+):
+    """Обновляет пару токенов по refresh cookie"""
+
+    if not refresh_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Отсутствует refresh token",
+        )
+
+    now = datetime.now(timezone.utc)
+    token_hash = hash_token(refresh_token)
+
+    stored_token = db.scalar(
+        select(RefreshToken)
+        .where(RefreshToken.token_hash == token_hash)
+        .with_for_update()
+    )
+
+    if stored_token is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Недействительный refresh token",
+        )
+
+    if stored_token.revoked_at is not None:
+        active_tokens = db.scalars(
+            select(RefreshToken).where(
+                RefreshToken.family_id == stored_token.family_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+        ).all()
+
+        for token_record in active_tokens:
+            token_record.revoked_at = now
+
+        db.commit()
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token уже использован. Войдите заново.",
+        )
+
+    expires_at = stored_token.expires_at
+
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+    if expires_at <= now:
+        stored_token.revoked_at = now
+        db.commit()
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Срок действия refresh token истёк",
+        )
+
+    user = db.get(User, stored_token.user_id)
+
+    if user is None or not user.is_email_verified:
+        stored_token.revoked_at = now
+        db.commit()
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь не может обновить авторизацию",
+        )
+
+    stored_token.revoked_at = now
+    new_refresh_token = create_refresh_token()
+
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=hash_token(new_refresh_token),
+            family_id=stored_token.family_id,
+            expires_at=now + timedelta(
+                days=settings.refresh_token_expire_days
+            ),
+        )
+    )
+
+    db.commit()
+
+    response.set_cookie(
+        key="jobswi_refresh_token",
+        value=new_refresh_token,
+        httponly=True,
+        secure=settings.refresh_token_cookie_secure,
+        samesite="lax",
+        max_age=settings.refresh_token_expire_days * 24 * 60 * 60,
+        path="/api/v1/auth",
+    )
+
+    return {
+        "access_token": create_access_token(user.id),
+        "token_type": "bearer",
+    }
+
+@router.post("/logout")
+def logout_user(
+    response: Response,
+    refresh_token: str | None = Cookie(
+        default=None,
+        alias="jobswi_refresh_token",
+    ),
+    db: Session = Depends(get_db),
+):
+    """Завершает сессию, отзывая refresh token."""
+
+    if refresh_token:
+        token_record = db.scalar(
+            select(RefreshToken)
+            .where(
+                RefreshToken.token_hash == hash_token(refresh_token)
+            )
+            .with_for_update()
+        )
+
+        if token_record is not None and token_record.revoked_at is None:
+            token_record.revoked_at = datetime.now(timezone.utc)
+            db.commit()
+
+    response.delete_cookie(
+        key="jobswi_refresh_token",
+        path="/api/v1/auth",
+        secure=settings.refresh_token_cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+
+    return {"message": "Вы вышли из системы"}
 
 @router.get("/me", response_model=UserResponse)
 def read_current_user(

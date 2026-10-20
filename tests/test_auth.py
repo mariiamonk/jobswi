@@ -1,9 +1,10 @@
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.db.models import Base
+from app.db.models import Base, RefreshToken
+from app.core.security import hash_token
 from app.db.session import get_db
 from main import app
 
@@ -250,3 +251,220 @@ def test_verify_email_rejects_invalid_token(client):
     )
 
     assert response.status_code == 400
+
+def _verified_user_login(client, verification_emails, email):
+    """Регистрирует пользователя, подтверждает email и выполняет вход."""
+
+    register_response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": "example-password-123",
+        },
+    )
+    assert register_response.status_code == 201
+
+    verification = next(
+        item
+        for item in verification_emails
+        if item["email"] == email
+    )
+
+    verify_response = client.get(
+        "/api/v1/auth/verify-email",
+        params={"token": verification["token"]},
+    )
+    assert verify_response.status_code == 200
+
+    login_response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": email,
+            "password": "example-password-123",
+        },
+    )
+    assert login_response.status_code == 200
+
+    return login_response
+
+def test_refresh_rotates_tokens(
+    client,
+    verification_emails,
+    test_database,
+):
+    login_response = _verified_user_login(
+        client,
+        verification_emails,
+        "refresh-success@example.com",
+    )
+
+    old_token = login_response.cookies.get("jobswi_refresh_token")
+    assert old_token
+
+    response = client.post("/api/v1/auth/refresh")
+
+    assert response.status_code == 200
+    assert response.json()["token_type"] == "bearer"
+    assert response.json()["access_token"]
+
+    new_token = response.cookies.get("jobswi_refresh_token")
+    assert new_token
+    assert new_token != old_token
+
+    assert "httponly" in response.headers["set-cookie"].lower()
+
+    db = test_database()
+
+    try:
+        old_record = db.scalar(
+            select(RefreshToken).where(
+                RefreshToken.token_hash == hash_token(old_token)
+            )
+        )
+        new_record = db.scalar(
+            select(RefreshToken).where(
+                RefreshToken.token_hash == hash_token(new_token)
+            )
+        )
+
+        assert old_record is not None
+        assert old_record.revoked_at is not None
+
+        assert new_record is not None
+        assert new_record.revoked_at is None
+
+        assert old_record.family_id == new_record.family_id
+    finally:
+        db.close()
+
+def test_refresh_rejects_missing_cookie(client):
+    response = client.post("/api/v1/auth/refresh")
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Отсутствует refresh token"
+
+def test_refresh_rejects_expired_token(
+    client,
+    verification_emails,
+    test_database,
+):
+    login_response = _verified_user_login(
+        client,
+        verification_emails,
+        "refresh-expired@example.com",
+    )
+
+    token = login_response.cookies.get("jobswi_refresh_token")
+    assert token
+
+    db = test_database()
+
+    try:
+        record = db.scalar(
+            select(RefreshToken).where(
+                RefreshToken.token_hash == hash_token(token)
+            )
+        )
+        assert record is not None
+
+        record.expires_at = datetime.now(timezone.utc) - timedelta(
+            seconds=1
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.post("/api/v1/auth/refresh")
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == (
+        "Срок действия refresh token истёк"
+    )
+
+def test_refresh_reuse_revokes_token_family(
+    client,
+    verification_emails,
+    test_database,
+):
+    login_response = _verified_user_login(
+        client,
+        verification_emails,
+        "refresh-reuse@example.com",
+    )
+
+    old_token = login_response.cookies.get("jobswi_refresh_token")
+    assert old_token
+
+    first_response = client.post("/api/v1/auth/refresh")
+    assert first_response.status_code == 200
+
+    new_token = first_response.cookies.get("jobswi_refresh_token")
+    assert new_token
+    assert new_token != old_token
+
+    client.cookies.set(
+        "jobswi_refresh_token",
+        old_token,
+        path="/api/v1/auth",
+    )
+
+    replay_response = client.post("/api/v1/auth/refresh")
+
+    assert replay_response.status_code == 401
+    assert replay_response.json()["detail"] == (
+        "Refresh token уже использован. Войдите заново."
+    )
+
+    db = test_database()
+
+    try:
+        new_record = db.scalar(
+            select(RefreshToken).where(
+                RefreshToken.token_hash == hash_token(new_token)
+            )
+        )
+
+        assert new_record is not None
+        assert new_record.revoked_at is not None
+    finally:
+        db.close()
+
+
+def test_logout_revokes_refresh_token(
+    client,
+    verification_emails,
+    test_database,
+):
+    login_response = _verified_user_login(
+        client,
+        verification_emails,
+        "logout@example.com",
+    )
+
+    refresh_token = login_response.cookies.get("jobswi_refresh_token")
+    assert refresh_token
+
+    response = client.post("/api/v1/auth/logout")
+
+    assert response.status_code == 200
+    assert response.json()["message"] == "Вы вышли из системы"
+    assert "jobswi_refresh_token" in response.headers["set-cookie"]
+    assert "max-age=0" in response.headers["set-cookie"].lower()
+
+    db = test_database()
+
+    try:
+        token_record = db.scalar(
+            select(RefreshToken).where(
+                RefreshToken.token_hash == hash_token(refresh_token)
+            )
+        )
+
+        assert token_record is not None
+        assert token_record.revoked_at is not None
+    finally:
+        db.close()
+
+    refresh_response = client.post("/api/v1/auth/refresh")
+
+    assert refresh_response.status_code == 401

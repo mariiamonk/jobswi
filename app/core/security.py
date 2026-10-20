@@ -1,5 +1,6 @@
-import hmac
 import hashlib
+import hmac
+import secrets
 from datetime import datetime, timedelta, timezone
 import jwt
 from argon2 import PasswordHasher, Type
@@ -55,6 +56,7 @@ def create_access_token(user_id: int) -> str:
     payload = {
         "sub": str(user_id),
         "exp": expires_at,
+        "token_type": "access",
     }
 
     return jwt.encode(
@@ -65,12 +67,21 @@ def create_access_token(user_id: int) -> str:
 
 
 def decode_access_token(token: str) -> dict:
-    """Проверяет JWT и возвращает данные из него"""
-    return jwt.decode(
+    """Проверяет JWT и возвращает данные из него."""
+    payload = jwt.decode(
         token,
         settings.secret_key,
         algorithms=[settings.algorithm],
     )
+
+    if payload.get("token_type") != "access":
+        raise jwt.InvalidTokenError("Неверный тип токена")
+
+    return payload
+
+def create_refresh_token() -> str:
+    """Создаёт криптографически случайный refresh token."""
+    return secrets.token_urlsafe(32)
 
 def hash_token(token: str) -> str:
     """Возвращает SHA-256 хеш случайного одноразового токена"""

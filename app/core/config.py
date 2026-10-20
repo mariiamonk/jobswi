@@ -9,6 +9,8 @@ class Settings(BaseSettings):
 
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
+    refresh_token_expire_days: int = 7
+    refresh_token_cookie_secure: bool = False
 
     hh_user_agent: str = "JobswiApp/1.0"
     hh_client_id: str
