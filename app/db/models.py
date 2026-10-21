@@ -1,0 +1,250 @@
+from datetime import datetime
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+class Base(DeclarativeBase):
+    """Базовый класс для моделей SQLAlchemy."""
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(
+        String(255),
+        unique=True,
+        index=True,
+    )
+
+    is_email_verified: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+        nullable=False,
+    )
+
+    email_verification_token_hash: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+    )
+
+    email_verification_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(
+        String(20),
+        default="user",
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+    )
+
+    profile: Mapped["Profile | None"] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
+    search_preferences: Mapped[list["SearchPreference"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+
+
+class Profile(Base):
+    __tablename__ = "profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        unique=True,
+    )
+    name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+    user: Mapped["User"] = relationship(back_populates="profile")
+
+
+class SearchPreference(Base):
+    __tablename__ = "search_preferences"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+    position: Mapped[str] = mapped_column(String(150))
+    city_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    salary_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    salary_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    experience: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    work_format: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        server_default=text("true"),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+    )
+
+    user: Mapped["User"] = relationship(
+        back_populates="search_preferences",
+    )
+
+class Vacancy(Base):
+
+    __tablename__ = "vacancies"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "source",
+            "external_id",
+            name="uq_vacancies_source_external_id",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    source: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+    )
+    external_id: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+    )
+    description: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+    url: Mapped[str] = mapped_column(
+        String(1000),
+        nullable=False,
+    )
+
+    employer_name: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+    area_name: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+
+    salary_from: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    salary_to: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    salary_currency: Mapped[str | None] = mapped_column(
+        String(10),
+        nullable=True,
+    )
+    salary_gross: Mapped[bool | None] = mapped_column(
+        Boolean,
+        nullable=True,
+    )
+
+    experience: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+    employment: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+    schedule: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    is_open: Mapped[bool | None] = mapped_column(
+        Boolean,
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+class RefreshToken(Base):
+    """Refresh-токен пользователя для обновления авторизации."""
+
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    token_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        unique=True,
+    )
+
+    family_id: Mapped[str] = mapped_column(
+        String(36),
+        nullable=False,
+        index=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )

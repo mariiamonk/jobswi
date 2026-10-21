@@ -1,0 +1,417 @@
+import secrets
+from datetime import datetime, timedelta, timezone
+from fastapi import (
+    APIRouter,
+    Cookie,
+    Depends,
+    HTTPException,
+    Query,
+    Response,
+    status,
+)
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.api.dependencies import get_current_user
+from app.core.config import settings
+from app.core.security import (
+    create_access_token,
+    create_refresh_token,
+    hash_password,
+    hash_token,
+    verify_password,
+)
+from app.db.models import Profile, RefreshToken, User
+from app.db.session import get_db
+from app.schemas.auth import (
+    ResendVerificationRequest,
+    TokenResponse,
+    UserLogin,
+    UserRegister,
+    UserResponse,
+)
+from app.services.email_service import (
+    EmailServiceError,
+    send_verification_email,
+)
+
+
+router = APIRouter(
+    prefix="/api/v1/auth",
+    tags=["Auth"],
+)
+
+def prepare_verification_token(user: User) -> str:
+    """Создаёт одноразовый токен подтверждения email"""
+
+    token = secrets.token_urlsafe(32)
+
+    user.email_verification_token_hash = hash_token(token)
+    user.email_verification_expires_at = (
+        datetime.now(timezone.utc)
+        + timedelta(
+            minutes=settings.email_verification_token_expire_minutes
+        )
+    )
+
+    return token
+
+
+def send_verification_or_raise(user: User, token: str) -> None:
+    """Отправляет письмо и преобразует ошибку SMTP в HTTP"""
+
+    try:
+        send_verification_email(user.email, token)
+    except EmailServiceError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Не удалось отправить письмо. "
+                "Попробуйте запросить повторную отправку."
+            ),
+        ) from None
+
+@router.get("/health")
+def auth_health_check():
+    return {"message": "Auth router is working!"}
+
+
+@router.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def register_user(
+    user_data: UserRegister,
+    db: Session = Depends(get_db),
+):
+    email = str(user_data.email)
+
+    existing_user = db.scalar(
+        select(User).where(User.email == email)
+    )
+
+    if existing_user is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Пользователь с таким email уже зарегистрирован",
+        )
+
+    user = User(
+        email=email,
+        password_hash=hash_password(user_data.password),
+        is_email_verified=False,
+    )
+
+    if user_data.name is not None:
+        user.profile = Profile(name=user_data.name)
+
+    verification_token = prepare_verification_token(user)
+
+    db.add(user)
+
+    try:
+        db.commit()
+        db.refresh(user)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Пользователь с таким email уже зарегистрирован",
+        ) from None
+
+    send_verification_or_raise(user, verification_token)
+
+    return user
+
+@router.get("/verify-email")
+def verify_email(
+    token: str = Query(min_length=1, max_length=256),
+    db: Session = Depends(get_db),
+):
+    """Подтверждает адрес по одноразовому токену из письма"""
+
+    token_hash = hash_token(token)
+
+    user = db.scalar(
+        select(User).where(
+            User.email_verification_token_hash == token_hash
+        )
+    )
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ссылка недействительна или уже использована",
+        )
+
+    expires_at = user.email_verification_expires_at
+
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+    if expires_at is None or expires_at <= datetime.now(timezone.utc):
+        user.email_verification_token_hash = None
+        user.email_verification_expires_at = None
+        db.commit()
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Срок действия ссылки истёк. "
+                "Запросите письмо повторно."
+            ),
+        )
+
+    user.is_email_verified = True
+    user.email_verification_token_hash = None
+    user.email_verification_expires_at = None
+
+    db.commit()
+
+    return {
+        "message": "Email подтверждён. Теперь можно войти в аккаунт."
+    }
+
+
+@router.post("/resend-verification")
+def resend_verification_email(
+    request: ResendVerificationRequest,
+    db: Session = Depends(get_db),
+):
+    """Повторно отправляет письмо неподтверждённому пользователю"""
+
+    user = db.scalar(
+        select(User).where(User.email == str(request.email))
+    )
+
+    generic_message = {
+        "message": (
+            "Если аккаунт существует и email ещё не подтверждён, "
+            "будет отправлено письмо."
+        )
+    }
+
+    if user is None or user.is_email_verified:
+        return generic_message
+
+    verification_token = prepare_verification_token(user)
+    db.commit()
+
+    send_verification_or_raise(user, verification_token)
+
+    return generic_message
+
+
+
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+)
+def login_user(
+    user_data: UserLogin,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    user = db.scalar(
+        select(User).where(User.email == str(user_data.email))
+    )
+
+    if user is None or not verify_password(
+        user_data.password,
+        user.password_hash,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Неверный email или пароль",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if not user.is_email_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Сначала подтвердите адрес электронной почты",
+        )
+
+    now = datetime.now(timezone.utc)
+    refresh_token = create_refresh_token()
+
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=hash_token(refresh_token),
+            family_id=str(secrets.token_hex(16)),
+            expires_at=now + timedelta(
+                days=settings.refresh_token_expire_days
+            ),
+        )
+    )
+    db.commit()
+
+    response.set_cookie(
+        key="jobswi_refresh_token",
+        value=refresh_token,
+        httponly=True,
+        secure=settings.refresh_token_cookie_secure,
+        samesite="lax",
+        max_age=settings.refresh_token_expire_days * 24 * 60 * 60,
+        path="/api/v1/auth",
+    )
+
+    access_token = create_access_token(user.id)
+
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+    }
+
+@router.post(
+    "/refresh",
+    response_model=TokenResponse,
+)
+def refresh_access_token(
+    response: Response,
+    refresh_token: str | None = Cookie(
+        default=None,
+        alias="jobswi_refresh_token",
+    ),
+    db: Session = Depends(get_db),
+):
+    """Обновляет пару токенов по refresh cookie"""
+
+    if not refresh_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Отсутствует refresh token",
+        )
+
+    now = datetime.now(timezone.utc)
+    token_hash = hash_token(refresh_token)
+
+    stored_token = db.scalar(
+        select(RefreshToken)
+        .where(RefreshToken.token_hash == token_hash)
+        .with_for_update()
+    )
+
+    if stored_token is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Недействительный refresh token",
+        )
+
+    if stored_token.revoked_at is not None:
+        active_tokens = db.scalars(
+            select(RefreshToken).where(
+                RefreshToken.family_id == stored_token.family_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+        ).all()
+
+        for token_record in active_tokens:
+            token_record.revoked_at = now
+
+        db.commit()
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token уже использован. Войдите заново.",
+        )
+
+    expires_at = stored_token.expires_at
+
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+    if expires_at <= now:
+        stored_token.revoked_at = now
+        db.commit()
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Срок действия refresh token истёк",
+        )
+
+    user = db.get(User, stored_token.user_id)
+
+    if user is None or not user.is_email_verified:
+        stored_token.revoked_at = now
+        db.commit()
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Пользователь не может обновить авторизацию",
+        )
+
+    stored_token.revoked_at = now
+    new_refresh_token = create_refresh_token()
+
+    db.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=hash_token(new_refresh_token),
+            family_id=stored_token.family_id,
+            expires_at=now + timedelta(
+                days=settings.refresh_token_expire_days
+            ),
+        )
+    )
+
+    db.commit()
+
+    response.set_cookie(
+        key="jobswi_refresh_token",
+        value=new_refresh_token,
+        httponly=True,
+        secure=settings.refresh_token_cookie_secure,
+        samesite="lax",
+        max_age=settings.refresh_token_expire_days * 24 * 60 * 60,
+        path="/api/v1/auth",
+    )
+
+    return {
+        "access_token": create_access_token(user.id),
+        "token_type": "bearer",
+    }
+
+@router.post("/logout")
+def logout_user(
+    response: Response,
+    refresh_token: str | None = Cookie(
+        default=None,
+        alias="jobswi_refresh_token",
+    ),
+    db: Session = Depends(get_db),
+):
+    """Завершает сессию, отзывая refresh token."""
+
+    if refresh_token:
+        token_record = db.scalar(
+            select(RefreshToken)
+            .where(
+                RefreshToken.token_hash == hash_token(refresh_token)
+            )
+            .with_for_update()
+        )
+
+        if token_record is not None and token_record.revoked_at is None:
+            token_record.revoked_at = datetime.now(timezone.utc)
+            db.commit()
+
+    response.delete_cookie(
+        key="jobswi_refresh_token",
+        path="/api/v1/auth",
+        secure=settings.refresh_token_cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+
+    return {"message": "Вы вышли из системы"}
+
+@router.get("/me", response_model=UserResponse)
+def read_current_user(
+    current_user: User = Depends(get_current_user),
+):
+    """Возвращает профиль авторизованного пользователя"""
+    return current_user
