@@ -22,3 +22,28 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Glass effect for the login card */
+
+.login-layout .register-card {
+  position: relative;
+
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  background: rgba(255, 255, 255, 0.20);
+
+  -webkit-backdrop-filter: blur(30px) saturate(160%);
+  backdrop-filter: blur(30px) saturate(160%);
+
+  box-shadow:
+    0 24px 60px rgba(41, 44, 48, 0.055),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.login-layout .form-field input {
+  background: rgba(248, 248, 246, 0.45);
+  border-color: rgba(210, 213, 211, 0.7);
+}
+
+.login-layout .form-field input:focus {
+  background: rgba(255, 255, 255, 0.62);
+}

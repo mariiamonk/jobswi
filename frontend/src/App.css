@@ -726,6 +726,13 @@
 }
 /* Footer */
 
+.site-shell,
+.auth-page,
+.profile-page {
+  position: relative;
+  z-index: 1;
+}
+
 .site-footer {
   padding: 94px 0 23px;
 }
@@ -1044,4 +1051,41 @@ a:focus-visible {
   .footer-bottom {
     font-size: 8px;
   }
+}
+
+/* Matte glass */
+
+/* Полупрозрачное стекло на главной */
+
+.match-card {
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  background: rgba(255, 255, 255, 0.22);
+
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+  backdrop-filter: blur(28px) saturate(155%);
+
+  box-shadow:
+    0 24px 55px rgba(41, 44, 48, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.floating-label,
+.floating-note {
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.24);
+
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(155%);
+}
+
+.feature-item {
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.12);
+
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+}
+
+.feature-item:hover {
+  background: rgba(255, 255, 255, 0.2);
 }

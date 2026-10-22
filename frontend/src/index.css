@@ -36,23 +36,23 @@ body {
 
   background-image:
     linear-gradient(
-      rgba(80, 88, 92, 0.055) 1px,
+      rgba(80, 88, 92, 0.045) 1px,
       transparent 1px
     ),
     linear-gradient(
       90deg,
-      rgba(80, 88, 92, 0.055) 1px,
+      rgba(80, 88, 92, 0.045) 1px,
       transparent 1px
     ),
     radial-gradient(
       ellipse at 82% 12%,
-      rgba(244, 119, 53, 0.12),
-      transparent 36%
+      rgba(244, 119, 53, 0.14),
+      transparent 38%
     ),
     radial-gradient(
-      ellipse at 8% 48%,
-      rgba(255, 255, 255, 0.75),
-      transparent 40%
+      ellipse at 12% 78%,
+      rgba(255, 255, 255, 0.72),
+      transparent 42%
     );
 
   background-size:
