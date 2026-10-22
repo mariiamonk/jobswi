@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-const CURRENT_YEAR = new Date().getFullYear()
+
 import { apiFetch, getErrorMessage } from '../api/client'
 import './ProfilePage.css'
 
+const CURRENT_YEAR = new Date().getFullYear()
 type User = {
   id: number
   email: string
@@ -49,6 +50,19 @@ function ProfilePage() {
   const [pageError, setPageError] = useState<string | null>(null)
   const [profileMessage, setProfileMessage] = useState<string | null>(null)
   const [searchMessage, setSearchMessage] = useState<string | null>(null)
+  
+  const [editingPreferenceId, setEditingPreferenceId] =useState<number | null>(null)
+
+  const [editPosition, setEditPosition] = useState('')
+  const [editCityId, setEditCityId] = useState('')
+  const [editExperience, setEditExperience] = useState('')
+  const [editIsActive, setEditIsActive] = useState(true)
+
+  const [isSavingEdit, setIsSavingEdit] = useState(false)
+  const [deletingPreferenceId, setDeletingPreferenceId] =
+    useState<number | null>(null)
+
+  const [editMessage, setEditMessage] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -183,6 +197,119 @@ function ProfilePage() {
       )
     } finally {
       setIsSavingProfile(false)
+    }
+  }
+
+  function startEditingPreference(preference: SearchPreference) {
+  setEditingPreferenceId(preference.id)
+  setEditPosition(preference.position)
+  setEditCityId(preference.city_id ?? '')
+  setEditExperience(preference.experience ?? '')
+  setEditIsActive(preference.is_active)
+  setEditMessage(null)
+  setSearchMessage(null)
+}
+
+async function handleUpdateSearch(
+  event: FormEvent<HTMLFormElement>,
+  preferenceId: number,
+) {
+  event.preventDefault()
+  setEditMessage(null)
+  setIsSavingEdit(true)
+
+  try {
+    const response = await apiFetch(
+      `/api/v1/search-preferences/${preferenceId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          position: editPosition.trim(),
+          city_id: editCityId.trim() || null,
+          experience: editExperience || null,
+          is_active: editIsActive,
+        }),
+      },
+    )
+
+    if (!response.ok) {
+      throw new Error(
+        await getErrorMessage(
+          response,
+          'Не удалось изменить поисковый запрос.',
+        ),
+      )
+    }
+
+    const updatedPreference =
+      (await response.json()) as SearchPreference
+
+    setPreferences((current) =>
+      current.map((preference) =>
+        preference.id === preferenceId
+          ? updatedPreference
+          : preference,
+      ),
+    )
+
+    setEditingPreferenceId(null)
+    setEditMessage(null)
+    setSearchMessage('Поисковый запрос обновлён.')
+  } catch (error) {
+    setEditMessage(
+      error instanceof Error
+        ? error.message
+        : 'Не удалось изменить поисковый запрос.',
+    )
+  } finally {
+    setIsSavingEdit(false)
+  }
+}
+
+  async function handleDeleteSearch(preferenceId: number) {
+    const confirmed = window.confirm(
+      'Удалить этот поисковый запрос? Это действие нельзя отменить.',
+    )
+
+    if (!confirmed) {
+      return
+    }
+
+    setDeletingPreferenceId(preferenceId)
+    setSearchMessage(null)
+
+    try {
+      const response = await apiFetch(
+        `/api/v1/search-preferences/${preferenceId}`,
+        { method: 'DELETE' },
+      )
+
+      if (!response.ok) {
+        throw new Error(
+          await getErrorMessage(
+            response,
+            'Не удалось удалить поисковый запрос.',
+          ),
+        )
+      }
+
+      setPreferences((current) =>
+        current.filter((preference) => preference.id !== preferenceId),
+      )
+
+      if (editingPreferenceId === preferenceId) {
+        setEditingPreferenceId(null)
+      }
+
+      setSearchMessage('Поисковый запрос удалён.')
+    } catch (error) {
+      setSearchMessage(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось удалить поисковый запрос.',
+      )
+    } finally {
+      setDeletingPreferenceId(null)
     }
   }
 
@@ -365,44 +492,178 @@ function ProfilePage() {
           </p>
 
           {preferences.length === 0 ? (
-            <p className="empty-searches">
-              Пока нет поисковых запросов. Создай первый ниже.
-            </p>
-          ) : (
-            <div className="search-list">
-              {preferences.map((preference) => (
-                <article className="search-item" key={preference.id}>
-                  <div className="search-item-icon" aria-hidden="true">
-                    ↗
-                  </div>
+  <p className="empty-searches">
+    Пока нет поисковых запросов. Создай первый ниже.
+  </p>
+  ) : (
+    <div className="search-list">
+      {preferences.map((preference) => {
+        const isEditing = editingPreferenceId === preference.id
 
-                  <div className="search-item-details">
-                    <h3>{preference.position}</h3>
+        return (
+          <article
+            className={`search-item ${isEditing ? 'is-editing' : ''}`}
+            key={preference.id}
+          >
+            <div className="search-item-main">
+              <div className="search-item-icon" aria-hidden="true">
+                ↗
+              </div>
 
-                    <p>
-                      {preference.city_id
-                        ? `ID города HH: ${preference.city_id}`
-                        : 'Город не указан'}
-                      {preference.experience
-                        ? ` · Опыт: ${preference.experience}`
-                        : ''}
-                    </p>
-                  </div>
+              <div className="search-item-details">
+                <h3>{preference.position}</h3>
 
-                  <span
-                    className={
-                      preference.is_active
-                        ? 'search-status'
-                        : 'search-status inactive'
+                <p>
+                  {preference.city_id
+                    ? `ID города HH: ${preference.city_id}`
+                    : 'Город не указан'}
+                  {preference.experience
+                    ? ` · Опыт: ${preference.experience}`
+                    : ''}
+                </p>
+              </div>
+
+              <span
+                className={
+                  preference.is_active
+                    ? 'search-status'
+                    : 'search-status inactive'
+                }
+              >
+                {preference.is_active ? 'Активен' : 'Неактивен'}
+              </span>
+
+              <div className="search-item-actions">
+                <button
+                  className="search-action"
+                  type="button"
+                  onClick={() => {
+                    if (isEditing) {
+                      setEditingPreferenceId(null)
+                      setEditMessage(null)
+                    } else {
+                      startEditingPreference(preference)
+                    }
+                  }}
+                >
+                  {isEditing ? 'Отмена' : 'Редактировать'}
+                </button>
+
+                <button
+                  className="search-action search-action-danger"
+                  type="button"
+                  disabled={deletingPreferenceId === preference.id}
+                  onClick={() => void handleDeleteSearch(preference.id)}
+                >
+                  {deletingPreferenceId === preference.id
+                    ? 'Удаляем…'
+                    : 'Удалить'}
+                </button>
+              </div>
+            </div>
+
+            {isEditing && (
+              <form
+                className="search-edit-form"
+                onSubmit={(event) =>
+                  void handleUpdateSearch(event, preference.id)
+                }
+              >
+                <div className="form-field">
+                  <label htmlFor={`edit-position-${preference.id}`}>
+                    Желаемая должность
+                  </label>
+                  <input
+                    id={`edit-position-${preference.id}`}
+                    value={editPosition}
+                    onChange={(event) => setEditPosition(event.target.value)}
+                    minLength={1}
+                    maxLength={150}
+                    required
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor={`edit-city-${preference.id}`}>
+                    ID города HeadHunter
+                  </label>
+                  <input
+                    id={`edit-city-${preference.id}`}
+                    value={editCityId}
+                    onChange={(event) => setEditCityId(event.target.value)}
+                    maxLength={50}
+                  />
+                </div>
+
+                <div className="form-field">
+                  <label htmlFor={`edit-experience-${preference.id}`}>
+                    Опыт работы
+                  </label>
+                  <select
+                    id={`edit-experience-${preference.id}`}
+                    value={editExperience}
+                    onChange={(event) =>
+                      setEditExperience(event.target.value)
                     }
                   >
-                    {preference.is_active ? 'Активен' : 'Неактивен'}
-                  </span>
-                </article>
-              ))}
-            </div>
-          )}
+                    <option value="">Не важно</option>
+                    <option value="noExperience">Без опыта</option>
+                    <option value="between1And3">От 1 до 3 лет</option>
+                    <option value="between3And6">От 3 до 6 лет</option>
+                    <option value="moreThan6">Более 6 лет</option>
+                  </select>
+                </div>
 
+                <div className="form-field">
+                  <label htmlFor={`edit-active-${preference.id}`}>
+                    Состояние запроса
+                  </label>
+                  <select
+                    id={`edit-active-${preference.id}`}
+                    value={editIsActive ? 'active' : 'inactive'}
+                    onChange={(event) =>
+                      setEditIsActive(event.target.value === 'active')
+                    }
+                  >
+                    <option value="active">Активен</option>
+                    <option value="inactive">Приостановлен</option>
+                  </select>
+                </div>
+
+                {editMessage && (
+                  <p className="profile-alert" role="alert">
+                    {editMessage}
+                  </p>
+                )}
+
+                <div className="search-edit-actions">
+                  <button
+                    className="search-action search-action-primary"
+                    type="submit"
+                    disabled={isSavingEdit}
+                  >
+                    {isSavingEdit ? 'Сохраняем…' : 'Сохранить изменения'}
+                  </button>
+
+                  <button
+                    className="search-action"
+                    type="button"
+                    disabled={isSavingEdit}
+                    onClick={() => {
+                      setEditingPreferenceId(null)
+                      setEditMessage(null)
+                    }}
+                  >
+                    Отмена
+                  </button>
+                </div>
+              </form>
+            )}
+          </article>
+        )
+      })}
+    </div>
+  )}
           <div className="new-search">
             <h3>Новый поисковый запрос</h3>
 

@@ -1,9 +1,8 @@
-
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class SearchPreferenceCreate(BaseModel):
-    """Данные для создания настройки поиска вакансий"""
+    """Данные для создания поискового запроса."""
 
     position: str = Field(min_length=1, max_length=150)
     city_id: str | None = Field(default=None, max_length=50)
@@ -14,7 +13,46 @@ class SearchPreferenceCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_salary_range(self):
-        """Проверяет, что максимальная зарплата не меньше минимальной."""
+        if (
+            self.salary_min is not None
+            and self.salary_max is not None
+            and self.salary_max < self.salary_min
+        ):
+            raise ValueError(
+                "Максимальная зарплата не может быть меньше минимальной"
+            )
+
+        return self
+
+
+class SearchPreferenceUpdate(BaseModel):
+    """Поля, которые можно изменить в поисковом запросе"""
+
+    position: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=150,
+    )
+    city_id: str | None = Field(default=None, max_length=50)
+    salary_min: int | None = Field(default=None, ge=0)
+    salary_max: int | None = Field(default=None, ge=0)
+    experience: str | None = Field(default=None, max_length=30)
+    work_format: str | None = Field(default=None, max_length=30)
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_fields(self):
+        if "position" in self.model_fields_set:
+            if self.position is None or not self.position.strip():
+                raise ValueError(
+                    "Название должности не может быть пустым"
+                )
+
+        if "is_active" in self.model_fields_set:
+            if self.is_active is None:
+                raise ValueError(
+                    "Статус запроса не может быть пустым"
+                )
 
         if (
             self.salary_min is not None
@@ -29,7 +67,7 @@ class SearchPreferenceCreate(BaseModel):
 
 
 class SearchPreferenceResponse(BaseModel):
-    """Настройка поиска, возвращаемая API"""
+    """Поисковый запрос, возвращаемый API"""
 
     model_config = ConfigDict(from_attributes=True)
 

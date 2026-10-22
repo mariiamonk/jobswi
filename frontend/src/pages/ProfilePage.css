@@ -365,3 +365,143 @@
   -webkit-backdrop-filter: blur(18px) saturate(145%);
   backdrop-filter: blur(18px) saturate(145%);
 }
+
+.search-item {
+  display: block;
+  padding: 16px;
+}
+
+.search-item-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.search-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.search-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 8px 11px;
+  border: 1px solid #dfe1df;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--text-dark);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.search-action:hover:not(:disabled) {
+  border-color: var(--orange);
+  background: rgba(244, 119, 53, 0.08);
+}
+
+.search-action:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.search-action-danger {
+  color: #a3452d;
+}
+
+.search-action-danger:hover:not(:disabled) {
+  border-color: #dfb6a9;
+  background: #fff1ec;
+}
+
+.search-edit-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.search-edit-form .form-field {
+  max-width: none;
+  min-width: 0;
+}
+
+.search-edit-form select {
+  width: 100%;
+  min-height: 46px;
+  padding: 12px 13px;
+  border: 1px solid #dfe1df;
+  border-radius: 8px;
+  outline: none;
+  background: rgba(248, 248, 246, 0.55);
+  color: var(--text-dark);
+  font-size: 13px;
+}
+
+.search-edit-form select:focus {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 3px rgba(244, 119, 53, 0.12);
+}
+
+.search-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  grid-column: 1 / -1;
+}
+
+.search-action-primary {
+  border-color: var(--orange);
+  background: var(--orange);
+  color: white;
+}
+
+.search-action-primary:hover:not(:disabled) {
+  border-color: var(--orange-dark);
+  background: var(--orange-dark);
+  color: white;
+}
+
+.search-edit-form .profile-alert {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .search-item-main {
+    flex-wrap: wrap;
+  }
+
+  .search-item-actions {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .search-edit-form {
+    grid-template-columns: 1fr;
+  }
+
+  .search-edit-actions {
+    grid-column: auto;
+  }
+
+  .search-action {
+    font-size: 10px;
+  }
+
+  .search-item-actions {
+    width: 100%;
+  }
+}
