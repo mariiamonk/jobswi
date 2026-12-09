@@ -1,8 +1,10 @@
 from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Path, Query
 
 from app.services.hh_service import (
     HHServiceError,
     search_cities,
+    get_metro_stations,
 )
 
 
@@ -20,6 +22,21 @@ def get_cities(
 
     try:
         return search_cities(text)
+
+    except HHServiceError as error:
+        raise HTTPException(
+            status_code=502,
+            detail=str(error),
+        ) from error
+
+@router.get("/metro/{city_id}")
+def get_metro(
+    city_id: str = Path(pattern=r"^[0-9]+$"),
+):
+    """Возвращает станции метро выбранного города."""
+
+    try:
+        return get_metro_stations(city_id)
 
     except HHServiceError as error:
         raise HTTPException(

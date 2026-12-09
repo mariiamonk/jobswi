@@ -139,4 +139,47 @@ def search_cities(text: str) -> list[dict]:
         raise HHServiceError(
             "Не удалось получить список городов"
         ) from error
-        
+
+
+def get_metro_stations(city_id: str) -> list[dict]:
+    """Возвращает станции метро выбранного города."""
+
+    try:
+        response = httpx.get(
+            f"{HH_API_URL}/metro/{city_id}",
+            headers={
+                "HH-User-Agent": settings.hh_user_agent,
+            },
+            timeout=10.0,
+        )
+
+        if response.status_code == 404:
+            return []
+
+        response.raise_for_status()
+
+        data = response.json()
+        stations = []
+
+        for line in data.get("lines", []):
+            for station in line.get("stations", []):
+                stations.append({
+                    "id": station["id"],
+                    "name": station["name"],
+                    "line_id": line["id"],
+                    "line_name": line["name"],
+                    "color": line["hex_color"],
+                })
+
+        return sorted(stations, key=lambda station: station["name"])
+
+    except httpx.HTTPStatusError as error:
+        raise HHServiceError(
+            "HeadHunter вернул ошибку при получении метро: "
+            f"HTTP {error.response.status_code}"
+        ) from error
+
+    except httpx.RequestError as error:
+        raise HHServiceError(
+            "Не удалось получить станции метро"
+        ) from error
