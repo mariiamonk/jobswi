@@ -4,6 +4,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { apiFetch, getErrorMessage } from '../api/client'
 import './ProfilePage.css'
 
+import CitySelect, { type City } from '../components/CitySelect'
+
 const CURRENT_YEAR = new Date().getFullYear()
 type User = {
   id: number
@@ -24,11 +26,19 @@ type SearchPreference = {
   user_id: number
   position: string
   city_id: string | null
+  city_name: string | null
   salary_min: number | null
   salary_max: number | null
   experience: string | null
   work_format: string | null
   is_active: boolean
+}
+
+const experienceLabels: Record<string, string> = {
+  noExperience: 'Без опыта',
+  between1And3: 'От 1 года до 3 лет',
+  between3And6: 'От 3 до 6 лет',
+  moreThan6: 'Более 6 лет',
 }
 
 function ProfilePage() {
@@ -40,7 +50,10 @@ function ProfilePage() {
 
   const [name, setName] = useState('')
   const [position, setPosition] = useState('')
-  const [cityId, setCityId] = useState('')
+  const [city, setCity] = useState<City>({
+    id: '',
+    name: '',
+  })
   const [experience, setExperience] = useState('')
 
   const [isLoading, setIsLoading] = useState(true)
@@ -54,7 +67,10 @@ function ProfilePage() {
   const [editingPreferenceId, setEditingPreferenceId] =useState<number | null>(null)
 
   const [editPosition, setEditPosition] = useState('')
-  const [editCityId, setEditCityId] = useState('')
+  const [editCity, setEditCity] = useState<City>({
+    id: '',
+    name: '',
+  })
   const [editExperience, setEditExperience] = useState('')
   const [editIsActive, setEditIsActive] = useState(true)
 
@@ -63,6 +79,41 @@ function ProfilePage() {
     useState<number | null>(null)
 
   const [editMessage, setEditMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!pageError) return
+
+    const timerId = window.setTimeout(() => setPageError(null), 5000)
+    return () => window.clearTimeout(timerId)
+  }, [pageError])
+
+  useEffect(() => {
+    if (!profileMessage) return
+
+    const timerId = window.setTimeout(
+      () => setProfileMessage(null),
+      5000,
+    )
+    return () => window.clearTimeout(timerId)
+  }, [profileMessage])
+
+  useEffect(() => {
+    if (!searchMessage) return
+
+    const timerId = window.setTimeout(
+      () => setSearchMessage(null),
+      5000,
+    )
+    return () => window.clearTimeout(timerId)
+  }, [searchMessage])
+
+  useEffect(() => {
+    if (!editMessage) return
+
+    const timerId = window.setTimeout(() => setEditMessage(null), 5000)
+    return () => window.clearTimeout(timerId)
+  }, [editMessage])
+
 
   useEffect(() => {
     let cancelled = false
@@ -203,7 +254,10 @@ function ProfilePage() {
   function startEditingPreference(preference: SearchPreference) {
   setEditingPreferenceId(preference.id)
   setEditPosition(preference.position)
-  setEditCityId(preference.city_id ?? '')
+  setEditCity({
+    id: preference.city_id ?? '',
+    name: preference.city_name ?? '',
+  })
   setEditExperience(preference.experience ?? '')
   setEditIsActive(preference.is_active)
   setEditMessage(null)
@@ -216,6 +270,10 @@ async function handleUpdateSearch(
 ) {
   event.preventDefault()
   setEditMessage(null)
+  if (editCity.name.trim() && !editCity.id) {
+    setEditMessage('Выбери город из списка.')
+    return
+  }
   setIsSavingEdit(true)
 
   try {
@@ -224,11 +282,12 @@ async function handleUpdateSearch(
       {
         method: 'PATCH',
         body: JSON.stringify({
-          position: editPosition.trim(),
-          city_id: editCityId.trim() || null,
-          experience: editExperience || null,
-          is_active: editIsActive,
-        }),
+        position: editPosition.trim(),
+        city_id: editCity.id || null,
+        city_name: editCity.name || null,
+        experience: editExperience || null,
+        is_active: editIsActive,
+      }),
       },
     )
 
@@ -323,16 +382,21 @@ async function handleUpdateSearch(
       return
     }
 
+    if (city.name.trim() && !city.id) {
+      setSearchMessage('Выбери город из списка.')
+      return
+    }
     setIsSavingSearch(true)
 
     try {
       const response = await apiFetch('/api/v1/search-preferences', {
         method: 'POST',
         body: JSON.stringify({
-          position: position.trim(),
-          city_id: cityId.trim() || null,
-          experience: experience || null,
-        }),
+        position: position.trim(),
+        city_id: city.id || null,
+        city_name: city.name || null,
+        experience: experience || null,
+      }),
       })
 
       if (!response.ok) {
@@ -349,7 +413,7 @@ async function handleUpdateSearch(
 
       setPreferences((current) => [...current, createdPreference])
       setPosition('')
-      setCityId('')
+      setCity({ id: '', name: '' })
       setExperience('')
       setSearchMessage('Поисковый запрос добавлен.')
     } catch (error) {
@@ -415,11 +479,63 @@ async function handleUpdateSearch(
           </p>
         </div>
 
-        {pageError && (
-          <p className="profile-alert" role="alert">
-            {pageError}
-          </p>
-        )}
+        <div className="profile-toast-stack" aria-live="polite">
+          {pageError && (
+            <div className="profile-toast profile-toast-error" role="alert">
+              <span>{pageError}</span>
+              <button
+                type="button"
+                className="profile-toast-close"
+                aria-label="Закрыть уведомление"
+                onClick={() => setPageError(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
+
+          {profileMessage && (
+            <div className="profile-toast profile-toast-success" role="status">
+              <span>{profileMessage}</span>
+              <button
+                type="button"
+                className="profile-toast-close"
+                aria-label="Закрыть уведомление"
+                onClick={() => setProfileMessage(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
+
+          {editMessage && (
+            <div className="profile-toast profile-toast-error" role="alert">
+              <span>{editMessage}</span>
+              <button
+                type="button"
+                className="profile-toast-close"
+                aria-label="Закрыть уведомление"
+                onClick={() => setEditMessage(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
+
+          {searchMessage && (
+            <div className="profile-toast profile-toast-success" role="status">
+              <span>{searchMessage}</span>
+              <button
+                type="button"
+                className="profile-toast-close"
+                aria-label="Закрыть уведомление"
+                onClick={() => setSearchMessage(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
+        </div>
 
         <section className="profile-panel">
           <div className="panel-heading">
@@ -467,11 +583,7 @@ async function handleUpdateSearch(
               {isSavingProfile ? 'Сохраняем…' : 'Сохранить профиль'}
             </button>
 
-            {profileMessage && (
-              <p className="profile-message" role="status">
-                {profileMessage}
-              </p>
-            )}
+
           </form>
         </section>
 
@@ -514,11 +626,15 @@ async function handleUpdateSearch(
                 <h3>{preference.position}</h3>
 
                 <p>
-                  {preference.city_id
-                    ? `ID города HH: ${preference.city_id}`
-                    : 'Город не указан'}
+                  {preference.city_name ||
+                    (preference.city_id
+                      ? 'Уточни название города'
+                      : 'Город не указан')}
                   {preference.experience
-                    ? ` · Опыт: ${preference.experience}`
+                    ? ` · Опыт: ${
+                        experienceLabels[preference.experience] ||
+                        preference.experience
+                      }`
                     : ''}
                 </p>
               </div>
@@ -585,13 +701,13 @@ async function handleUpdateSearch(
 
                 <div className="form-field">
                   <label htmlFor={`edit-city-${preference.id}`}>
-                    ID города HeadHunter
+                    Город
                   </label>
-                  <input
+
+                  <CitySelect
                     id={`edit-city-${preference.id}`}
-                    value={editCityId}
-                    onChange={(event) => setEditCityId(event.target.value)}
-                    maxLength={50}
+                    value={editCity}
+                    onChange={setEditCity}
                   />
                 </div>
 
@@ -630,11 +746,7 @@ async function handleUpdateSearch(
                   </select>
                 </div>
 
-                {editMessage && (
-                  <p className="profile-alert" role="alert">
-                    {editMessage}
-                  </p>
-                )}
+
 
                 <div className="search-edit-actions">
                   <button
@@ -684,15 +796,12 @@ async function handleUpdateSearch(
               </div>
 
               <div className="form-field">
-                <label htmlFor="search-city">ID города HeadHunter</label>
-                <input
+                <label htmlFor="search-city">Город</label>
+
+                <CitySelect
                   id="search-city"
-                  name="cityId"
-                  type="text"
-                  placeholder="Например, 1"
-                  value={cityId}
-                  onChange={(event) => setCityId(event.target.value)}
-                  maxLength={50}
+                  value={city}
+                  onChange={setCity}
                 />
               </div>
 
@@ -723,11 +832,7 @@ async function handleUpdateSearch(
                 )}
               </button>
 
-              {searchMessage && (
-                <p className="profile-message" role="status">
-                  {searchMessage}
-                </p>
-              )}
+
             </form>
           </div>
         </section>
