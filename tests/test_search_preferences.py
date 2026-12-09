@@ -64,6 +64,13 @@ def test_create_search_preference_returns_created_preference(client, verificatio
     assert data["salary_max"] == 180000
     assert data["is_active"] is True
     assert isinstance(data["id"], int)
+    assert data["name"] is None
+    assert data["city_name"] is None
+    assert data["positions"] == []
+    assert data["skills"] == []
+    assert data["metro_stations"] == []
+    assert data["schedules"] == []
+    assert data["employment_types"] == []
 
 
 def test_get_search_preferences_returns_user_preferences(client, verification_emails):

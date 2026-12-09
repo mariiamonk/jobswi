@@ -67,16 +67,28 @@ class SearchPreferenceUpdate(BaseModel):
 
 
 class SearchPreferenceResponse(BaseModel):
-    """Поисковый запрос, возвращаемый API"""
+    """Поисковый запрос, возвращаемый API."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     user_id: int
+
+    name: str | None
     position: str
+
     city_id: str | None
+    city_name: str | None
+
+    positions: list[str]
+    skills: list[str]
+    metro_stations: list[dict[str, object]]
+    schedules: list[str]
+    employment_types: list[str]
+
     salary_min: int | None
     salary_max: int | None
     experience: str | None
     work_format: str | None
+
     is_active: bool
