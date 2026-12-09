@@ -101,3 +101,42 @@ def search_vacancies(
         raise HHServiceError(
             "Не удалось подключиться к HeadHunter API"
         ) from error
+
+
+def search_cities(text: str) -> list[dict]:
+    """Возвращает подсказки по названию города."""
+
+    try:
+        response = httpx.get(
+            f"{HH_API_URL}/suggests/area_leaves",
+            params={"text": text},
+            headers={
+                "HH-User-Agent": settings.hh_user_agent,
+            },
+            timeout=10.0,
+        )
+        response.raise_for_status()
+
+        items = response.json().get("items", [])
+
+        cities = []
+
+        for item in items:
+            cities.append({
+                "id": item["id"],
+                "name": item["text"],
+            })
+
+        return cities
+
+    except httpx.HTTPStatusError as error:
+        raise HHServiceError(
+            "HeadHunter вернул ошибку при поиске городов: "
+            f"HTTP {error.response.status_code}"
+        ) from error
+
+    except httpx.RequestError as error:
+        raise HHServiceError(
+            "Не удалось получить список городов"
+        ) from error
+        
