@@ -1,3 +1,5 @@
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import JSON
 from datetime import datetime
 
 from sqlalchemy import (
@@ -78,26 +80,96 @@ class Profile(Base):
 
     user: Mapped["User"] = relationship(back_populates="profile")
 
-
+json_type = JSON().with_variant(JSONB(), "postgresql")
 class SearchPreference(Base):
+    """Сохранённый поисковый запрос пользователя."""
+
     __tablename__ = "search_preferences"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"),
         index=True,
     )
+
+    # Название запроса, например «ML Engineer — Москва».
+    name: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    # Основная должность для совместимости со старым API.
     position: Mapped[str] = mapped_column(String(150))
-    city_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    salary_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    salary_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    experience: Mapped[str | None] = mapped_column(String(30), nullable=True)
-    work_format: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+    # Города: сохраняем ID HeadHunter и название для отображения.
+    city_id: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+    city_name: Mapped[str | None] = mapped_column(
+        String(150),
+        nullable=True,
+    )
+
+    # Списки значений храним в PostgreSQL JSONB.
+    positions: Mapped[list[str]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+    skills: Mapped[list[str]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+    metro_stations: Mapped[list[dict[str, object]]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+    schedules: Mapped[list[str]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+    employment_types: Mapped[list[str]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+
+    # Старые поля пока сохраняем, чтобы не сломать существующий код
+    # и не потерять ранее сохранённые предпочтения.
+    salary_min: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    salary_max: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    experience: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
+    )
+    work_format: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
+    )
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         default=True,
         server_default=text("true"),
+        nullable=False,
     )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
