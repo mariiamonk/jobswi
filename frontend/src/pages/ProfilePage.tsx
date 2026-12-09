@@ -5,6 +5,7 @@ import { apiFetch, getErrorMessage } from '../api/client'
 import './ProfilePage.css'
 
 import CitySelect, { type City } from '../components/CitySelect'
+import MetroSelect, { type MetroStation } from '../components/MetroSelect'
 
 const CURRENT_YEAR = new Date().getFullYear()
 type User = {
@@ -27,6 +28,7 @@ type SearchPreference = {
   position: string
   city_id: string | null
   city_name: string | null
+  metro_stations: MetroStation[]
   salary_min: number | null
   salary_max: number | null
   experience: string | null
@@ -54,6 +56,7 @@ function ProfilePage() {
     id: '',
     name: '',
   })
+  const [metroStations, setMetroStations] = useState<MetroStation[]>([])
   const [experience, setExperience] = useState('')
 
   const [isLoading, setIsLoading] = useState(true)
@@ -71,6 +74,7 @@ function ProfilePage() {
     id: '',
     name: '',
   })
+  const [editMetroStations, setEditMetroStations] = useState<MetroStation[]>([])
   const [editExperience, setEditExperience] = useState('')
   const [editIsActive, setEditIsActive] = useState(true)
 
@@ -285,6 +289,7 @@ async function handleUpdateSearch(
         position: editPosition.trim(),
         city_id: editCity.id || null,
         city_name: editCity.name || null,
+        metro_stations: editMetroStations,
         experience: editExperience || null,
         is_active: editIsActive,
       }),
@@ -395,6 +400,7 @@ async function handleUpdateSearch(
         position: position.trim(),
         city_id: city.id || null,
         city_name: city.name || null,
+        metro_stations: metroStations,
         experience: experience || null,
       }),
       })
@@ -415,6 +421,7 @@ async function handleUpdateSearch(
       setPosition('')
       setCity({ id: '', name: '' })
       setExperience('')
+      setMetroStations([])
       setSearchMessage('Поисковый запрос добавлен.')
     } catch (error) {
       setSearchMessage(
@@ -630,6 +637,7 @@ async function handleUpdateSearch(
                     (preference.city_id
                       ? 'Уточни название города'
                       : 'Город не указан')}
+
                   {preference.experience
                     ? ` · Опыт: ${
                         experienceLabels[preference.experience] ||
@@ -637,6 +645,15 @@ async function handleUpdateSearch(
                       }`
                     : ''}
                 </p>
+
+                {preference.metro_stations?.length > 0 && (
+                  <p>
+                    Метро:{' '}
+                    {preference.metro_stations
+                      .map((station) => station.name)
+                      .join(', ')}
+                  </p>
+                )}
               </div>
 
               <span
@@ -649,6 +666,8 @@ async function handleUpdateSearch(
                 {preference.is_active ? 'Активен' : 'Неактивен'}
               </span>
 
+              
+
               <div className="search-item-actions">
                 <button
                   className="search-action"
@@ -659,6 +678,7 @@ async function handleUpdateSearch(
                       setEditMessage(null)
                     } else {
                       startEditingPreference(preference)
+                      setEditMetroStations(preference.metro_stations ?? [])
                     }
                   }}
                 >
@@ -707,7 +727,23 @@ async function handleUpdateSearch(
                   <CitySelect
                     id={`edit-city-${preference.id}`}
                     value={editCity}
-                    onChange={setEditCity}
+                    onChange={(newCity) => {
+                      if (newCity.id !== editCity.id) {
+                        setEditMetroStations([])
+                      }
+
+                      setEditCity(newCity)
+                    }}
+                  />
+                </div>
+                <div className="form-field">
+                  <label>Предпочтительные станции метро</label>
+
+                  <MetroSelect
+                    key={`${preference.id}-${editCity.id}`}
+                    cityId={editCity.id}
+                    value={editMetroStations}
+                    onChange={setEditMetroStations}
                   />
                 </div>
 
@@ -801,7 +837,23 @@ async function handleUpdateSearch(
                 <CitySelect
                   id="search-city"
                   value={city}
-                  onChange={setCity}
+                  onChange={(newCity) => {
+                    if (newCity.id !== city.id) {
+                      setMetroStations([])
+                    }
+
+                    setCity(newCity)
+                  }}
+                />
+              </div>
+              <div className="form-field">
+                <label>Предпочтительные станции метро</label>
+
+                <MetroSelect
+                  key={city.id}
+                  cityId={city.id}
+                  value={metroStations}
+                  onChange={setMetroStations}
                 />
               </div>
 
