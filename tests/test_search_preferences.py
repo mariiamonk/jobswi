@@ -320,3 +320,120 @@ def test_delete_search_preference_rejects_missing_token(client):
     response = client.delete("/api/v1/search-preferences/1")
 
     assert response.status_code == 401
+
+def test_create_extended_search_preference(
+    client,
+    verification_emails,
+):
+    token = register_and_login(
+        client,
+        "extended@example.com",
+        verification_emails,
+    )
+
+    search_data = {
+        "name": "Работа в IT",
+        "position": "Data Scientist",
+        "positions": ["Data Scientist", "Data Analyst"],
+        "city_id": "1",
+        "city_name": "Москва",
+        "skills": ["Python", "SQL"],
+        "metro_stations": [
+            {"id": "test-station", "name": "Белорусская"},
+        ],
+        "schedules": ["flexible"],
+        "employment_types": ["full"],
+        "salary_min": 100000,
+    }
+
+    response = client.post(
+        "/api/v1/search-preferences",
+        headers={"Authorization": f"Bearer {token}"},
+        json=search_data,
+    )
+
+    assert response.status_code == 201
+
+    data = response.json()
+
+    for field, value in search_data.items():
+        assert data[field] == value
+
+    response = client.get(
+        "/api/v1/search-preferences",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 200
+
+    saved_preference = response.json()[0]
+
+    for field, value in search_data.items():
+        assert saved_preference[field] == value
+
+
+def test_create_and_update_extended_preference(
+    client,
+    verification_emails,
+):
+    token = register_and_login(
+        client,
+        "extended@example.com",
+        verification_emails,
+    )
+
+    headers = {"Authorization": f"Bearer {token}"}
+
+    search_data = {
+        "name": "Работа в IT",
+        "position": "Data Scientist",
+        "positions": ["Data Scientist", "Data Analyst"],
+        "city_id": "1",
+        "city_name": "Москва",
+        "skills": ["Python", "SQL"],
+        "metro_stations": [
+            {"id": "test-station", "name": "Белорусская"},
+        ],
+        "schedules": ["flexible"],
+        "employment_types": ["full"],
+    }
+
+    response = client.post(
+        "/api/v1/search-preferences",
+        headers=headers,
+        json=search_data,
+    )
+
+    assert response.status_code == 201
+
+    data = response.json()
+    preference_id = data["id"]
+
+    for field, value in search_data.items():
+        assert data[field] == value
+
+    response = client.patch(
+        f"/api/v1/search-preferences/{preference_id}",
+        headers=headers,
+        json={
+            "name": "Поиск стажировки",
+            "skills": ["Python", "SQL", "Pandas"],
+        },
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["name"] == "Поиск стажировки"
+    assert data["skills"] == ["Python", "SQL", "Pandas"]
+    assert data["city_name"] == "Москва"
+    assert data["positions"] == ["Data Scientist", "Data Analyst"]
+
+    response = client.get(
+        "/api/v1/search-preferences",
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()[0] == data

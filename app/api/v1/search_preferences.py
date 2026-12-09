@@ -55,8 +55,15 @@ def create_search_preference(
 
     preference = SearchPreference(
         user_id=current_user.id,
+        name=preference_data.name,
         position=preference_data.position.strip(),
         city_id=preference_data.city_id,
+        city_name=preference_data.city_name,
+        positions=preference_data.positions,
+        skills=preference_data.skills,
+        metro_stations=preference_data.metro_stations,
+        schedules=preference_data.schedules,
+        employment_types=preference_data.employment_types,
         salary_min=preference_data.salary_min,
         salary_max=preference_data.salary_max,
         experience=preference_data.experience,

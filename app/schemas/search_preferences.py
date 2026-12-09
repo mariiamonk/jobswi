@@ -4,8 +4,18 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 class SearchPreferenceCreate(BaseModel):
     """Данные для создания поискового запроса."""
 
+    name: str | None = Field(default=None, max_length=100)
     position: str = Field(min_length=1, max_length=150)
+
     city_id: str | None = Field(default=None, max_length=50)
+    city_name: str | None = Field(default=None, max_length=150)
+
+    positions: list[str] = Field(default_factory=list)
+    skills: list[str] = Field(default_factory=list)
+    metro_stations: list[dict[str, object]] = Field(default_factory=list)
+    schedules: list[str] = Field(default_factory=list)
+    employment_types: list[str] = Field(default_factory=list)
+
     salary_min: int | None = Field(default=None, ge=0)
     salary_max: int | None = Field(default=None, ge=0)
     experience: str | None = Field(default=None, max_length=30)
@@ -26,14 +36,25 @@ class SearchPreferenceCreate(BaseModel):
 
 
 class SearchPreferenceUpdate(BaseModel):
-    """Поля, которые можно изменить в поисковом запросе"""
+    """Поля, которые можно изменить в поисковом запросе."""
+
+    name: str | None = Field(default=None, max_length=100)
 
     position: str | None = Field(
         default=None,
         min_length=1,
         max_length=150,
     )
+
     city_id: str | None = Field(default=None, max_length=50)
+    city_name: str | None = Field(default=None, max_length=150)
+
+    positions: list[str] = Field(default_factory=list)
+    skills: list[str] = Field(default_factory=list)
+    metro_stations: list[dict[str, object]] = Field(default_factory=list)
+    schedules: list[str] = Field(default_factory=list)
+    employment_types: list[str] = Field(default_factory=list)
+
     salary_min: int | None = Field(default=None, ge=0)
     salary_max: int | None = Field(default=None, ge=0)
     experience: str | None = Field(default=None, max_length=30)
