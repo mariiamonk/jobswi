@@ -396,6 +396,7 @@ def test_create_and_update_extended_preference(
         ],
         "schedules": ["flexible"],
         "employment_types": ["full"],
+        "priority_order": ["metro", "skills", "salary"],
     }
 
     response = client.post(
@@ -418,6 +419,7 @@ def test_create_and_update_extended_preference(
         json={
             "name": "Поиск стажировки",
             "skills": ["Python", "SQL", "Pandas"],
+            "priority_order": ["skills", "salary", "metro"],
         },
     )
 
@@ -437,3 +439,9 @@ def test_create_and_update_extended_preference(
 
     assert response.status_code == 200
     assert response.json()[0] == data
+
+    assert data["priority_order"] == [
+    "skills",
+    "salary",
+    "metro",
+]

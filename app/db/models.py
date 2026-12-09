@@ -93,16 +93,13 @@ class SearchPreference(Base):
         index=True,
     )
 
-    # Название запроса, например «ML Engineer — Москва».
     name: Mapped[str | None] = mapped_column(
         String(100),
         nullable=True,
     )
 
-    # Основная должность для совместимости со старым API.
     position: Mapped[str] = mapped_column(String(150))
 
-    # Города: сохраняем ID HeadHunter и название для отображения.
     city_id: Mapped[str | None] = mapped_column(
         String(50),
         nullable=True,
@@ -112,7 +109,6 @@ class SearchPreference(Base):
         nullable=True,
     )
 
-    # Списки значений храним в PostgreSQL JSONB.
     positions: Mapped[list[str]] = mapped_column(
         json_type,
         default=list,
@@ -143,9 +139,12 @@ class SearchPreference(Base):
         server_default=text("'[]'"),
         nullable=False,
     )
-
-    # Старые поля пока сохраняем, чтобы не сломать существующий код
-    # и не потерять ранее сохранённые предпочтения.
+    priority_order: Mapped[list[str]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
     salary_min: Mapped[int | None] = mapped_column(
         Integer,
         nullable=True,

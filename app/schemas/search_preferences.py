@@ -1,5 +1,15 @@
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Literal
 
+PriorityCriterion = Literal[
+    "metro",
+    "skills",
+    "salary",
+    "experience",
+    "work_format",
+    "schedule",
+    "employment",
+]
 
 class SearchPreferenceCreate(BaseModel):
     """Данные для создания поискового запроса."""
@@ -21,6 +31,11 @@ class SearchPreferenceCreate(BaseModel):
     experience: str | None = Field(default=None, max_length=30)
     work_format: str | None = Field(default=None, max_length=30)
 
+    priority_order: list[PriorityCriterion] = Field(
+        default_factory=list,
+        max_length=7,
+    )
+
     @model_validator(mode="after")
     def validate_salary_range(self):
         if (
@@ -32,6 +47,8 @@ class SearchPreferenceCreate(BaseModel):
                 "Максимальная зарплата не может быть меньше минимальной"
             )
 
+        if len(self.priority_order) != len(set(self.priority_order)):
+            raise ValueError("Критерии не должны повторяться")
         return self
 
 
@@ -61,6 +78,11 @@ class SearchPreferenceUpdate(BaseModel):
     work_format: str | None = Field(default=None, max_length=30)
     is_active: bool | None = None
 
+    priority_order: list[PriorityCriterion] = Field(
+        default_factory=list,
+        max_length=7,
+    )
+
     @model_validator(mode="after")
     def validate_fields(self):
         if "position" in self.model_fields_set:
@@ -83,7 +105,8 @@ class SearchPreferenceUpdate(BaseModel):
             raise ValueError(
                 "Максимальная зарплата не может быть меньше минимальной"
             )
-
+        if len(self.priority_order) != len(set(self.priority_order)):
+            raise ValueError("Критерии не должны повторяться")
         return self
 
 
@@ -113,3 +136,4 @@ class SearchPreferenceResponse(BaseModel):
     work_format: str | None
 
     is_active: bool
+    priority_order: list[str]

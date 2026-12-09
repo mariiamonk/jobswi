@@ -68,6 +68,7 @@ def create_search_preference(
         salary_max=preference_data.salary_max,
         experience=preference_data.experience,
         work_format=preference_data.work_format,
+        priority_order=preference_data.priority_order,
     )
 
     db.add(preference)
