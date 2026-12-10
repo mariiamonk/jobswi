@@ -4,6 +4,7 @@ const CURRENT_YEAR = new Date().getFullYear()
 
 import { getErrorMessage } from '../api/client'
 import './LoginPage.css'
+import PasswordInput from '../components/PasswordInput'
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? ''
@@ -127,10 +128,9 @@ function LoginPage() {
                 <label htmlFor="login-password">Пароль</label>
                 <Link to="/password-reset">Забыли пароль?</Link>
               </div>
-              <input
+              <PasswordInput
                 id="login-password"
                 name="password"
-                type="password"
                 autoComplete="current-password"
                 placeholder="Твой пароль"
                 value={password}
