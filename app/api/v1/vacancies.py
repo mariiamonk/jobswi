@@ -172,3 +172,92 @@ def set_vacancy_decision(
         raise HTTPException(status_code=409, detail="Повтори действие с вакансией") from None
 
     return {"vacancy_id": vacancy_id, "decision": record.decision, "status": record.status}
+
+
+FavoriteStatus = Literal[
+    "saved", "planned", "applied", "waiting", "interview", "rejected", "offer"
+]
+
+
+class FavoriteUpdate(BaseModel):
+    status: FavoriteStatus
+
+
+def find_favorite(db: Session, user_id: int, vacancy_id: int):
+    record = db.scalar(select(UserVacancy).where(
+        UserVacancy.user_id == user_id,
+        UserVacancy.vacancy_id == vacancy_id,
+        UserVacancy.decision == "saved",
+    ))
+    if record is None:
+        raise HTTPException(status_code=404, detail="Вакансия не найдена в избранном")
+    return record
+
+
+@router.get("/favorites")
+def get_favorites(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Возвращает только избранные вакансии текущего пользователя."""
+
+    query = (
+        select(UserVacancy, Vacancy)
+        .join(Vacancy, UserVacancy.vacancy_id == Vacancy.id)
+        .where(
+            UserVacancy.user_id == current_user.id,
+            UserVacancy.decision == "saved",
+        )
+        .order_by(UserVacancy.created_at.desc(), UserVacancy.id.desc())
+    )
+    return {"items": [
+        {
+            "id": vacancy.id,
+            "name": vacancy.name,
+            "employer_name": vacancy.employer_name,
+            "area_name": vacancy.area_name,
+            "url": vacancy.url,
+            "salary_from": vacancy.salary_from,
+            "salary_to": vacancy.salary_to,
+            "salary_currency": vacancy.salary_currency,
+            "salary_gross": vacancy.salary_gross,
+            "experience": vacancy.experience,
+            "employment": vacancy.employment,
+            "schedule": vacancy.schedule,
+            "is_open": vacancy.is_open,
+            "status": record.status or "saved",
+            "saved_at": record.created_at,
+            "updated_at": record.updated_at,
+        }
+        for record, vacancy in db.execute(query).all()
+    ]}
+
+
+@router.patch("/favorites/{vacancy_id}")
+def update_favorite(
+    vacancy_id: int,
+    data: FavoriteUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Изменяет статус отклика без отправки отклика на HH."""
+
+    record = find_favorite(db, current_user.id, vacancy_id)
+    record.status = data.status
+    db.commit()
+    db.refresh(record)
+    return {"vacancy_id": vacancy_id, "status": record.status}
+
+
+@router.delete("/favorites/{vacancy_id}", status_code=204)
+def delete_favorite(
+    vacancy_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Убирает вакансию из избранного, сохраняя факт просмотра."""
+
+    record = find_favorite(db, current_user.id, vacancy_id)
+    record.decision = "skipped"
+    record.status = None
+    db.commit()

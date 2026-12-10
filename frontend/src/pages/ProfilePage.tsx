@@ -506,7 +506,7 @@ function ProfilePage() {
         <nav className="profile-navigation">
           <Link to="/profile" aria-current="page">Профиль</Link>
           <Link to="/search">Поиск</Link>
-          <span className="profile-nav-disabled" aria-disabled="true">Избранное</span>
+          <Link to="/favorites">Избранное</Link>
           <button type="button" onClick={handleLogout}>
             Выйти
           </button>

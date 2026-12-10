@@ -301,7 +301,7 @@ export default function SearchPage() {
         <nav aria-label="Навигация">
           <Link to="/profile">Профиль</Link>
           <Link to={preview ? '/search?preview=1' : '/search'} aria-current="page">Поиск</Link>
-          <span className="feed-nav-disabled" title="Страница появится на следующем этапе" aria-disabled="true">Избранное</span>
+          <Link to="/favorites">Избранное</Link>
         </nav>
       </header>
 
