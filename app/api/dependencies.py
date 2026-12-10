@@ -51,4 +51,46 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Аккаунт заблокирован. Обратитесь к администратору.",
+        )
+
+    token_version = payload.get("ver", 0)
+    if type(token_version) is not int or token_version != user.auth_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Сессия завершена. Войдите в аккаунт заново.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     return user
+
+
+def get_current_admin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Проверяет, что текущий пользователь является администратором."""
+
+    if current_user.role not in {"admin", "superadmin"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Недостаточно прав для доступа к этому разделу",
+        )
+
+    return current_user
+
+
+def get_current_superadmin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Проверяет, что текущий пользователь является главным администратором."""
+
+    if current_user.role != "superadmin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Изменять роли может только главный администратор",
+        )
+
+    return current_user

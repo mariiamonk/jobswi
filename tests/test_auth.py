@@ -468,3 +468,205 @@ def test_logout_revokes_refresh_token(
     refresh_response = client.post("/api/v1/auth/refresh")
 
     assert refresh_response.status_code == 401
+
+
+
+def test_password_reset_request_does_not_reveal_if_account_exists(
+    client,
+    verification_emails,
+    password_reset_emails,
+):
+    email = "reset-request@example.com"
+    register_response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "password": "old-password-123",
+        },
+    )
+    assert register_response.status_code == 201
+
+    verification = next(
+        item for item in verification_emails if item["email"] == email
+    )
+    verify_response = client.get(
+        "/api/v1/auth/verify-email",
+        params={"token": verification["token"]},
+    )
+    assert verify_response.status_code == 200
+
+    existing_response = client.post(
+        "/api/v1/auth/password-reset/request",
+        json={"email": email},
+    )
+    unknown_response = client.post(
+        "/api/v1/auth/password-reset/request",
+        json={"email": "unknown-reset@example.com"},
+    )
+
+    assert existing_response.status_code == 202
+    assert unknown_response.status_code == 202
+    assert existing_response.json() == unknown_response.json()
+    assert len(password_reset_emails) == 1
+    assert password_reset_emails[0]["email"] == email
+
+
+def test_password_reset_changes_password_and_revokes_old_sessions(
+    client,
+    verification_emails,
+    password_reset_emails,
+):
+    email = "reset-complete@example.com"
+    old_password = "old-password-123"
+    new_password = "new-password-456"
+
+    login_response = _verified_user_login(
+        client,
+        verification_emails,
+        email,
+    )
+    old_access_token = login_response.json()["access_token"]
+    old_refresh_token = login_response.cookies.get("jobswi_refresh_token")
+    assert old_refresh_token
+
+    request_response = client.post(
+        "/api/v1/auth/password-reset/request",
+        json={"email": email},
+    )
+    assert request_response.status_code == 202
+    assert len(password_reset_emails) == 1
+
+    reset_token = password_reset_emails[0]["token"]
+    confirm_response = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "token": reset_token,
+            "new_password": new_password,
+        },
+    )
+
+    assert confirm_response.status_code == 200
+    assert "max-age=0" in confirm_response.headers["set-cookie"].lower()
+
+    old_access_response = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {old_access_token}"},
+    )
+    assert old_access_response.status_code == 401
+
+    # Проверяем серверный отзыв токена даже после очистки cookie в браузере.
+    client.cookies.set(
+        "jobswi_refresh_token",
+        old_refresh_token,
+        path="/api/v1/auth",
+    )
+    old_refresh_response = client.post("/api/v1/auth/refresh")
+    assert old_refresh_response.status_code == 401
+
+    old_login_response = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": old_password},
+    )
+    assert old_login_response.status_code == 401
+
+    new_login_response = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": new_password},
+    )
+    assert new_login_response.status_code == 200
+
+
+def test_password_reset_token_can_be_used_only_once(
+    client,
+    verification_emails,
+    password_reset_emails,
+):
+    email = "reset-once@example.com"
+    _verified_user_login(client, verification_emails, email)
+
+    client.post(
+        "/api/v1/auth/password-reset/request",
+        json={"email": email},
+    )
+    token = password_reset_emails[0]["token"]
+
+    first_response = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "token": token,
+            "new_password": "new-password-456",
+        },
+    )
+    second_response = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "token": token,
+            "new_password": "another-password-789",
+        },
+    )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 400
+
+
+def test_password_reset_rejects_expired_token(
+    client,
+    verification_emails,
+    password_reset_emails,
+    test_database,
+):
+    email = "reset-expired@example.com"
+    _verified_user_login(client, verification_emails, email)
+
+    client.post(
+        "/api/v1/auth/password-reset/request",
+        json={"email": email},
+    )
+    token = password_reset_emails[0]["token"]
+
+    db = test_database()
+    try:
+        from app.db.models import User
+
+        user = db.query(User).filter(User.email == email).one()
+        user.password_reset_expires_at = (
+            datetime.now(timezone.utc) - timedelta(seconds=1)
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "token": token,
+            "new_password": "new-password-456",
+        },
+    )
+
+    assert response.status_code == 400
+    assert "срок её действия истёк" in response.json()["detail"]
+
+
+def test_password_reset_rejects_invalid_token(client):
+    response = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "token": "not-a-valid-reset-token",
+            "new_password": "new-password-456",
+        },
+    )
+
+    assert response.status_code == 400
+
+
+def test_password_reset_rejects_short_new_password(client):
+    response = client.post(
+        "/api/v1/auth/password-reset/confirm",
+        json={
+            "token": "any-token",
+            "new_password": "short",
+        },
+    )
+
+    assert response.status_code == 422

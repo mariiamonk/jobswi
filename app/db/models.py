@@ -1,3 +1,5 @@
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import JSON
 from datetime import datetime
 
 from sqlalchemy import (
@@ -44,15 +46,48 @@ class User(Base):
         nullable=True,
     )
 
+    password_reset_token_hash: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        unique=True,
+        index=True,
+    )
+
+    password_reset_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    auth_version: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default=text("0"),
+        nullable=False,
+    )
+
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(
         String(20),
         default="user",
+        server_default=text("'user'"),
+        nullable=False,
+    )
+
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        server_default=text("true"),
+        nullable=False,
     )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
+    )
+
+    last_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     profile: Mapped["Profile | None"] = relationship(
@@ -78,26 +113,95 @@ class Profile(Base):
 
     user: Mapped["User"] = relationship(back_populates="profile")
 
-
+json_type = JSON().with_variant(JSONB(), "postgresql")
 class SearchPreference(Base):
+    """Сохранённый поисковый запрос пользователя."""
+
     __tablename__ = "search_preferences"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+
     user_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"),
         index=True,
     )
+
+    name: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
     position: Mapped[str] = mapped_column(String(150))
-    city_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    salary_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    salary_max: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    experience: Mapped[str | None] = mapped_column(String(30), nullable=True)
-    work_format: Mapped[str | None] = mapped_column(String(30), nullable=True)
+
+    city_id: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+    city_name: Mapped[str | None] = mapped_column(
+        String(150),
+        nullable=True,
+    )
+
+    positions: Mapped[list[str]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+    skills: Mapped[list[str]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+    metro_stations: Mapped[list[dict[str, object]]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+    schedules: Mapped[list[str]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+    employment_types: Mapped[list[str]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+    priority_order: Mapped[list[str]] = mapped_column(
+        json_type,
+        default=list,
+        server_default=text("'[]'"),
+        nullable=False,
+    )
+    salary_min: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    salary_max: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    experience: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
+    )
+    work_format: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
+    )
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         default=True,
         server_default=text("true"),
+        nullable=False,
     )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -195,6 +299,12 @@ class Vacancy(Base):
         Boolean,
         nullable=True,
     )
+    is_hidden: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=text("false"),
+        nullable=False,
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -247,4 +357,30 @@ class RefreshToken(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+
+
+
+class AdminAuditLog(Base):
+    """Неизменяемая запись о действии администратора."""
+
+    __tablename__ = "admin_audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    actor_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    actor_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    action: Mapped[str] = mapped_column(String(50), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    target_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    target_label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+        index=True,
     )

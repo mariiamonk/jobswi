@@ -53,8 +53,22 @@ class UserResponse(BaseModel):
     id: int
     email: EmailStr
     role: str
+    is_active: bool
     is_email_verified: bool
     name: str | None = Field(
         default=None,
         validation_alias=AliasPath("profile", "name"),
     )
+
+
+class PasswordResetRequest(BaseModel):
+    """Запрос на отправку ссылки для сброса пароля."""
+
+    email: EmailStr
+
+
+class PasswordResetConfirm(BaseModel):
+    """Подтверждение сброса пароля по одноразовой ссылке."""
+
+    token: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=12, max_length=128)

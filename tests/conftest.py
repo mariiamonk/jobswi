@@ -75,3 +75,25 @@ def verification_emails(monkeypatch):
     )
 
     return sent_emails
+
+
+@pytest.fixture
+def password_reset_emails(monkeypatch):
+    """Перехватывает письма для восстановления пароля в тестах."""
+
+    sent_emails = []
+
+    def fake_send_password_reset_email(to_email: str, token: str):
+        sent_emails.append(
+            {
+                "email": to_email,
+                "token": token,
+            }
+        )
+
+    monkeypatch.setattr(
+        "app.api.v1.auth.send_password_reset_email",
+        fake_send_password_reset_email,
+    )
+
+    return sent_emails

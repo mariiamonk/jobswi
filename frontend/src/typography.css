@@ -1,0 +1,33 @@
+/* Общая типографика Jobswi. Подключать после импорта App в main.tsx. */
+:root { font-size: 16px; --font-body: 16px; --font-small: 14px; --font-label: 15px; }
+body { font-size: var(--font-body); line-height: 1.5; }
+button, input, select, textarea { font-family: inherit; }
+/* Главная страница */
+.nav-link, .nav-register, .primary-button { font-size: 16px; }
+.hero-description { font-size: 19px; line-height: 1.65; }
+.hero-note { font-size: 14px; }
+.about-main > p, .cta-content > p { font-size: 17px; }
+.feature-item h3 { font-size: 20px; }
+.feature-item p { font-size: 16px; }
+.contact-value { font-size: 16px; }
+.eyebrow, .section-index, .contact-label, .feature-number { font-size: 12px; }
+.footer-bottom, .auth-footer { font-size: 12px; }
+/* Авторизация, регистрация и поля профиля */
+.auth-home-link, .auth-point p, .register-card-heading > p:last-child, .register-success > p:not(.form-eyebrow) { font-size: 16px; }
+.auth-description { font-size: 18px; }
+.auth-eyebrow, .form-eyebrow, .auth-point > span { font-size: 12px; }
+.form-field label { font-size: var(--font-label); line-height: 1.4; }
+.form-field input:not([type='checkbox']):not([type='radio']), .form-field select { font-size: var(--font-body); min-height: 48px; }
+.auth-submit { font-size: 16px; min-height: 48px; }
+.field-hint, .form-footnote, .form-error { font-size: var(--font-small); }
+/* Общие компоненты поиска */
+.city-options button, .metro-option-info strong, .metro-dropdown summary, .search-option, .priority-item { font-size: 15px; }
+.city-options p, .city-clear, .metro-chip, .metro-option-info small, .metro-message, .search-options small, .priority-section p { font-size: 14px; }
+.search-option-group legend { font-size: 15px; }
+.priority-section h3 { font-size: 21px; }
+/* Декоративная мини-карточка на главной остаётся компактной. */
+@media (max-width: 600px) {
+  .nav-link, .nav-register, .primary-button { font-size: 14px; }
+  .hero-description, .auth-description { font-size: 17px; }
+  .form-field input:not([type='checkbox']):not([type='radio']), .form-field select { font-size: 16px; }
+}

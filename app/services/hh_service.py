@@ -64,6 +64,7 @@ def search_vacancies(
     area: int | None = None,
     page: int = 0,
     per_page: int = 10,
+    experience: str | None = None,
 ) -> dict:
     """Ищет вакансии через API HeadHunter"""
 
@@ -75,6 +76,8 @@ def search_vacancies(
 
     if area is not None:
         params["area"] = area
+    if experience:
+        params["experience"] = experience
 
     token = get_application_token()
 
@@ -100,4 +103,120 @@ def search_vacancies(
     except httpx.RequestError as error:
         raise HHServiceError(
             "Не удалось подключиться к HeadHunter API"
+        ) from error
+
+
+def get_vacancy(vacancy_id: str) -> dict | None:
+    """Получает актуальное состояние вакансии из HeadHunter.
+
+    Если HeadHunter вернул 404, вакансия считается закрытой или удалённой.
+    """
+
+    token = get_application_token()
+
+    try:
+        response = httpx.get(
+            f"{HH_API_URL}/vacancies/{vacancy_id}",
+            headers={
+                "HH-User-Agent": settings.hh_user_agent,
+                "Authorization": f"Bearer {token}",
+            },
+            timeout=20.0,
+        )
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.json()
+
+    except httpx.HTTPStatusError as error:
+        raise HHServiceError(
+            "HeadHunter вернул ошибку при проверке вакансии: "
+            f"HTTP {error.response.status_code}"
+        ) from error
+
+    except httpx.RequestError as error:
+        raise HHServiceError(
+            "Не удалось подключиться к HeadHunter для проверки вакансии"
+        ) from error
+
+
+def search_cities(text: str) -> list[dict]:
+    """Возвращает подсказки по названию города."""
+
+    try:
+        response = httpx.get(
+            f"{HH_API_URL}/suggests/area_leaves",
+            params={"text": text},
+            headers={
+                "HH-User-Agent": settings.hh_user_agent,
+            },
+            timeout=10.0,
+        )
+        response.raise_for_status()
+
+        items = response.json().get("items", [])
+
+        cities = []
+
+        for item in items:
+            cities.append({
+                "id": item["id"],
+                "name": item["text"],
+            })
+
+        return cities
+
+    except httpx.HTTPStatusError as error:
+        raise HHServiceError(
+            "HeadHunter вернул ошибку при поиске городов: "
+            f"HTTP {error.response.status_code}"
+        ) from error
+
+    except httpx.RequestError as error:
+        raise HHServiceError(
+            "Не удалось получить список городов"
+        ) from error
+
+
+def get_metro_stations(city_id: str) -> list[dict]:
+    """Возвращает станции метро выбранного города."""
+
+    try:
+        response = httpx.get(
+            f"{HH_API_URL}/metro/{city_id}",
+            headers={
+                "HH-User-Agent": settings.hh_user_agent,
+            },
+            timeout=10.0,
+        )
+
+        if response.status_code == 404:
+            return []
+
+        response.raise_for_status()
+
+        data = response.json()
+        stations = []
+
+        for line in data.get("lines", []):
+            for station in line.get("stations", []):
+                stations.append({
+                    "id": station["id"],
+                    "name": station["name"],
+                    "line_id": line["id"],
+                    "line_name": line["name"],
+                    "color": line["hex_color"],
+                })
+
+        return sorted(stations, key=lambda station: station["name"])
+
+    except httpx.HTTPStatusError as error:
+        raise HHServiceError(
+            "HeadHunter вернул ошибку при получении метро: "
+            f"HTTP {error.response.status_code}"
+        ) from error
+
+    except httpx.RequestError as error:
+        raise HHServiceError(
+            "Не удалось получить станции метро"
         ) from error
