@@ -1,4 +1,4 @@
-from app.db.models import Vacancy
+from app.db.models import User, Vacancy
 from test_search_preferences import register_and_login
 
 
@@ -102,3 +102,30 @@ def test_favorites_requires_authentication(client):
     assert client.get("/api/v1/vacancies/favorites").status_code == 401
     assert client.patch("/api/v1/vacancies/favorites/1", json={"status": "saved"}).status_code == 401
     assert client.delete("/api/v1/vacancies/favorites/1").status_code == 401
+
+
+
+def test_admin_hidden_vacancy_is_removed_from_favorites(
+    client,
+    verification_emails,
+    test_database,
+):
+    user_headers = login_headers(client, verification_emails, "hidden-owner@example.com")
+    admin_headers = login_headers(client, verification_emails, "hidden-admin@example.com")
+    with test_database() as db:
+        admin = db.query(User).filter(User.email == "hidden-admin@example.com").one()
+        admin.role = "admin"
+        db.commit()
+
+    vacancy_id = add_vacancy(test_database, external_id="hidden-favorite")
+    save_vacancy(client, user_headers, vacancy_id)
+
+    hidden = client.delete(
+        f"/api/v1/admin/vacancies/{vacancy_id}",
+        headers=admin_headers,
+    )
+    assert hidden.status_code == 200
+    assert client.get(
+        "/api/v1/vacancies/favorites",
+        headers=user_headers,
+    ).json()["items"] == []

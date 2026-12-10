@@ -45,6 +45,17 @@ def get_vacancies(
         items = result.get("items", [])
         save_vacancies(db, items)
 
+        external_ids = [str(item.get("id")) for item in items if item.get("id")]
+        hidden_ids = set(db.scalars(
+            select(Vacancy.external_id).where(
+                Vacancy.source == "hh",
+                Vacancy.external_id.in_(external_ids),
+                Vacancy.is_hidden.is_(True),
+            )
+        ).all()) if external_ids else set()
+        result["items"] = [
+            item for item in items if str(item.get("id")) not in hidden_ids
+        ]
         return result
 
     except HHServiceError as error:
@@ -64,7 +75,10 @@ def get_saved_vacancies(
 
     query = (
         select(Vacancy)
-        .where(Vacancy.is_open.is_(True))
+        .where(
+            Vacancy.is_open.is_(True),
+            Vacancy.is_hidden.is_(False),
+        )
         .order_by(
             Vacancy.published_at.desc().nullslast(),
             Vacancy.id.desc(),
@@ -145,7 +159,8 @@ def set_vacancy_decision(
 ):
     """Сохраняет действие пользователя с карточкой вакансии."""
 
-    if db.get(Vacancy, vacancy_id) is None:
+    vacancy = db.get(Vacancy, vacancy_id)
+    if vacancy is None or vacancy.is_hidden:
         raise HTTPException(status_code=404, detail="Вакансия не найдена")
 
     query = select(UserVacancy).where(
@@ -184,11 +199,16 @@ class FavoriteUpdate(BaseModel):
 
 
 def find_favorite(db: Session, user_id: int, vacancy_id: int):
-    record = db.scalar(select(UserVacancy).where(
-        UserVacancy.user_id == user_id,
-        UserVacancy.vacancy_id == vacancy_id,
-        UserVacancy.decision == "saved",
-    ))
+    record = db.scalar(
+        select(UserVacancy)
+        .join(Vacancy, UserVacancy.vacancy_id == Vacancy.id)
+        .where(
+            UserVacancy.user_id == user_id,
+            UserVacancy.vacancy_id == vacancy_id,
+            UserVacancy.decision == "saved",
+            Vacancy.is_hidden.is_(False),
+        )
+    )
     if record is None:
         raise HTTPException(status_code=404, detail="Вакансия не найдена в избранном")
     return record
@@ -207,6 +227,7 @@ def get_favorites(
         .where(
             UserVacancy.user_id == current_user.id,
             UserVacancy.decision == "saved",
+            Vacancy.is_hidden.is_(False),
         )
         .order_by(UserVacancy.created_at.desc(), UserVacancy.id.desc())
     )

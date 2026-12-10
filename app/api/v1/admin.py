@@ -1,19 +1,33 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.dependencies import get_current_admin, get_current_superadmin
-from app.db.models import Profile, RefreshToken, SearchPreference, User, Vacancy
+from app.db.models import (
+    AdminAuditLog,
+    Profile,
+    RefreshToken,
+    SearchPreference,
+    User,
+    Vacancy,
+)
 from app.db.session import get_db
 from app.schemas.admin import (
+    AdminAuditLogResponse,
+    AdminAuditLogsResponse,
     AdminDashboardResponse,
     AdminUserResponse,
     AdminUsersResponse,
+    AdminVacanciesResponse,
+    AdminVacancyResponse,
     UserRoleUpdate,
     UserStatusUpdate,
 )
+from app.services.hh_service import HHServiceError, get_vacancy
+from app.services.vacancy_service import save_vacancies
 
 
 router = APIRouter(
@@ -22,34 +36,75 @@ router = APIRouter(
 )
 
 
+def add_audit_log(
+    db: Session,
+    actor: User,
+    action: str,
+    target_type: str,
+    target_id: int | str | None,
+    target_label: str | None,
+) -> None:
+    """Добавляет запись об административном действии."""
+
+    db.add(
+        AdminAuditLog(
+            actor_id=actor.id,
+            actor_email=actor.email,
+            actor_role=actor.role,
+            action=action,
+            target_type=target_type,
+            target_id=str(target_id) if target_id is not None else None,
+            target_label=target_label,
+        )
+    )
+
+
 @router.get("/dashboard", response_model=AdminDashboardResponse)
 def get_admin_dashboard(
     _: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """Возвращает основные показатели JobSwi для администратора."""
+    """Возвращает агрегированную статистику без раскрытия поисковых запросов."""
+
+    week_ago = datetime.now(timezone.utc) - timedelta(days=7)
 
     return AdminDashboardResponse(
         total_users=db.scalar(select(func.count(User.id))) or 0,
-        active_users=(
-            db.scalar(
-                select(func.count(User.id)).where(User.is_active.is_(True))
-            )
-            or 0
-        ),
-        blocked_users=(
-            db.scalar(
-                select(func.count(User.id)).where(User.is_active.is_(False))
-            )
-            or 0
-        ),
+        active_users=db.scalar(
+            select(func.count(User.id)).where(User.is_active.is_(True))
+        ) or 0,
+        blocked_users=db.scalar(
+            select(func.count(User.id)).where(User.is_active.is_(False))
+        ) or 0,
+        registrations_last_7_days=db.scalar(
+            select(func.count(User.id)).where(User.created_at >= week_ago)
+        ) or 0,
+        users_logged_in_last_7_days=db.scalar(
+            select(func.count(User.id)).where(User.last_login_at >= week_ago)
+        ) or 0,
         total_vacancies=db.scalar(select(func.count(Vacancy.id))) or 0,
-        open_vacancies=(
-            db.scalar(
-                select(func.count(Vacancy.id)).where(Vacancy.is_open.is_(True))
+        open_vacancies=db.scalar(
+            select(func.count(Vacancy.id)).where(
+                Vacancy.is_open.is_(True),
+                Vacancy.is_hidden.is_(False),
             )
-            or 0
-        ),
+        ) or 0,
+        closed_vacancies=db.scalar(
+            select(func.count(Vacancy.id)).where(
+                Vacancy.is_hidden.is_(False),
+                Vacancy.is_open.is_(False),
+            )
+        ) or 0,
+        unknown_vacancies=db.scalar(
+            select(func.count(Vacancy.id)).where(
+                Vacancy.is_hidden.is_(False),
+                Vacancy.is_open.is_(None),
+            )
+        ) or 0,
+        hidden_vacancies=db.scalar(
+            select(func.count(Vacancy.id)).where(Vacancy.is_hidden.is_(True))
+        ) or 0,
+        # Только общее количество. Содержимое профилей и запросов не выдаётся.
         total_searches=db.scalar(select(func.count(SearchPreference.id))) or 0,
     )
 
@@ -62,7 +117,7 @@ def get_admin_users(
     _: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """Возвращает пользователей с поиском и постраничной навигацией."""
+    """Возвращает пользователей без их поисковых профилей и истории запросов."""
 
     statement = select(User).options(selectinload(User.profile))
     count_statement = select(func.count(User.id)).select_from(User)
@@ -128,9 +183,10 @@ def update_user_status(
             detail="Нельзя заблокировать аккаунт администратора",
         )
 
+    changed = user.is_active != data.is_active
     user.is_active = data.is_active
 
-    if not data.is_active:
+    if changed and not data.is_active:
         now = datetime.now(timezone.utc)
         active_tokens = db.scalars(
             select(RefreshToken).where(
@@ -141,6 +197,16 @@ def update_user_status(
 
         for token in active_tokens:
             token.revoked_at = now
+
+    if changed:
+        add_audit_log(
+            db,
+            current_admin,
+            "user_unblocked" if data.is_active else "user_blocked",
+            "user",
+            user.id,
+            user.email,
+        )
 
     db.commit()
     db.refresh(user)
@@ -190,8 +256,219 @@ def update_user_role(
             detail="Сначала разблокируйте аккаунт пользователя",
         )
 
+    old_role = user.role
     user.role = data.role
+    if old_role != data.role:
+        add_audit_log(
+            db,
+            current_superadmin,
+            "admin_promoted" if data.role == "admin" else "admin_demoted",
+            "user",
+            user.id,
+            user.email,
+        )
+
     db.commit()
     db.refresh(user)
 
     return AdminUserResponse.model_validate(user)
+
+
+@router.get("/vacancies", response_model=AdminVacanciesResponse)
+def get_admin_vacancies(
+    q: str | None = Query(default=None, max_length=160),
+    status_filter: Literal["all", "open", "closed", "unknown", "hidden"] = Query(
+        default="all",
+        alias="status",
+    ),
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=20, ge=1, le=100),
+    _: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Возвращает вакансии и последнее известное состояние их актуальности."""
+
+    statement = select(Vacancy)
+
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        statement = statement.where(
+            or_(
+                Vacancy.name.ilike(pattern),
+                Vacancy.employer_name.ilike(pattern),
+                Vacancy.area_name.ilike(pattern),
+                Vacancy.external_id.ilike(pattern),
+            )
+        )
+
+    if status_filter == "hidden":
+        statement = statement.where(Vacancy.is_hidden.is_(True))
+    elif status_filter == "open":
+        statement = statement.where(
+            Vacancy.is_hidden.is_(False),
+            Vacancy.is_open.is_(True),
+        )
+    elif status_filter == "closed":
+        statement = statement.where(
+            Vacancy.is_hidden.is_(False),
+            Vacancy.is_open.is_(False),
+        )
+    elif status_filter == "unknown":
+        statement = statement.where(
+            Vacancy.is_hidden.is_(False),
+            Vacancy.is_open.is_(None),
+        )
+
+    count_statement = select(func.count()).select_from(statement.subquery())
+    total = db.scalar(count_statement) or 0
+    vacancies = db.scalars(
+        statement
+        .order_by(Vacancy.fetched_at.desc(), Vacancy.id.desc())
+        .offset((page - 1) * per_page)
+        .limit(per_page)
+    ).all()
+
+    return AdminVacanciesResponse(
+        items=[AdminVacancyResponse.model_validate(item) for item in vacancies],
+        total=total,
+        page=page,
+        per_page=per_page,
+    )
+
+
+@router.post(
+    "/vacancies/{vacancy_id}/check",
+    response_model=AdminVacancyResponse,
+)
+def check_admin_vacancy(
+    vacancy_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Проверяет состояние вакансии непосредственно через HeadHunter."""
+
+    vacancy = db.get(Vacancy, vacancy_id)
+    if vacancy is None:
+        raise HTTPException(status_code=404, detail="Вакансия не найдена")
+    if vacancy.source != "hh":
+        raise HTTPException(
+            status_code=400,
+            detail="Для этого источника автоматическая проверка пока не поддерживается",
+        )
+
+    try:
+        fresh_vacancy = get_vacancy(vacancy.external_id)
+    except HHServiceError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+    if fresh_vacancy is None:
+        vacancy.is_open = False
+        vacancy.fetched_at = datetime.now(timezone.utc)
+        status_label = "Закрыта или удалена на HeadHunter"
+    else:
+        save_vacancies(db, [fresh_vacancy])
+        vacancy = db.get(Vacancy, vacancy_id)
+        status_label = (
+            "Актуальна" if vacancy.is_open is True
+            else "Закрыта" if vacancy.is_open is False
+            else "Не удалось определить"
+        )
+
+    add_audit_log(
+        db,
+        current_admin,
+        "vacancy_checked",
+        "vacancy",
+        vacancy.id,
+        f"{vacancy.name}: {status_label}",
+    )
+    db.commit()
+    db.refresh(vacancy)
+    return AdminVacancyResponse.model_validate(vacancy)
+
+
+@router.delete(
+    "/vacancies/{vacancy_id}",
+    response_model=AdminVacancyResponse,
+)
+def hide_admin_vacancy(
+    vacancy_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Скрывает вакансию из пользовательской выдачи без потери истории."""
+
+    vacancy = db.get(Vacancy, vacancy_id)
+    if vacancy is None:
+        raise HTTPException(status_code=404, detail="Вакансия не найдена")
+
+    if not vacancy.is_hidden:
+        vacancy.is_hidden = True
+        add_audit_log(
+            db,
+            current_admin,
+            "vacancy_hidden",
+            "vacancy",
+            vacancy.id,
+            vacancy.name,
+        )
+
+    db.commit()
+    db.refresh(vacancy)
+    return AdminVacancyResponse.model_validate(vacancy)
+
+
+@router.post(
+    "/vacancies/{vacancy_id}/restore",
+    response_model=AdminVacancyResponse,
+)
+def restore_admin_vacancy(
+    vacancy_id: int,
+    current_admin: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Возвращает ранее скрытую вакансию в пользовательскую выдачу."""
+
+    vacancy = db.get(Vacancy, vacancy_id)
+    if vacancy is None:
+        raise HTTPException(status_code=404, detail="Вакансия не найдена")
+
+    if vacancy.is_hidden:
+        vacancy.is_hidden = False
+        add_audit_log(
+            db,
+            current_admin,
+            "vacancy_restored",
+            "vacancy",
+            vacancy.id,
+            vacancy.name,
+        )
+
+    db.commit()
+    db.refresh(vacancy)
+    return AdminVacancyResponse.model_validate(vacancy)
+
+
+@router.get("/audit-logs", response_model=AdminAuditLogsResponse)
+def get_admin_audit_logs(
+    page: int = Query(default=1, ge=1),
+    per_page: int = Query(default=20, ge=1, le=100),
+    _: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Показывает журнал действий администраторов и суперадминистратора."""
+
+    total = db.scalar(select(func.count(AdminAuditLog.id))) or 0
+    logs = db.scalars(
+        select(AdminAuditLog)
+        .order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc())
+        .offset((page - 1) * per_page)
+        .limit(per_page)
+    ).all()
+
+    return AdminAuditLogsResponse(
+        items=[AdminAuditLogResponse.model_validate(item) for item in logs],
+        total=total,
+        page=page,
+        per_page=per_page,
+    )

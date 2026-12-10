@@ -235,7 +235,9 @@ def build_feed(
     if items_to_save:
         save_vacancies(db, items_to_save)
         vacancies = db.scalars(select(Vacancy).where(
-            Vacancy.source == 'hh', Vacancy.external_id.in_(list(candidates)),
+            Vacancy.source == 'hh',
+            Vacancy.external_id.in_(list(candidates)),
+            Vacancy.is_hidden.is_(False),
         )).all()
     else:
         vacancies = []
@@ -247,7 +249,9 @@ def build_feed(
     )).all()) if vacancies else set()
     cards = []
     for external_id, item in candidates.items():
-        vacancy = saved[external_id]
+        vacancy = saved.get(external_id)
+        if vacancy is None:
+            continue
         if vacancy.id in seen_ids:
             continue
         score, matched = calculate_match(item, preference, minimum, maximum)

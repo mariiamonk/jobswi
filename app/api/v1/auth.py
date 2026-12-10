@@ -241,6 +241,7 @@ def login_user(
         )
 
     now = datetime.now(timezone.utc)
+    user.last_login_at = now
     refresh_token = create_refresh_token()
 
     db.add(

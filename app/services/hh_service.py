@@ -106,6 +106,40 @@ def search_vacancies(
         ) from error
 
 
+def get_vacancy(vacancy_id: str) -> dict | None:
+    """Получает актуальное состояние вакансии из HeadHunter.
+
+    Если HeadHunter вернул 404, вакансия считается закрытой или удалённой.
+    """
+
+    token = get_application_token()
+
+    try:
+        response = httpx.get(
+            f"{HH_API_URL}/vacancies/{vacancy_id}",
+            headers={
+                "HH-User-Agent": settings.hh_user_agent,
+                "Authorization": f"Bearer {token}",
+            },
+            timeout=20.0,
+        )
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return response.json()
+
+    except httpx.HTTPStatusError as error:
+        raise HHServiceError(
+            "HeadHunter вернул ошибку при проверке вакансии: "
+            f"HTTP {error.response.status_code}"
+        ) from error
+
+    except httpx.RequestError as error:
+        raise HHServiceError(
+            "Не удалось подключиться к HeadHunter для проверки вакансии"
+        ) from error
+
+
 def search_cities(text: str) -> list[dict]:
     """Возвращает подсказки по названию города."""
 

@@ -467,3 +467,184 @@
   border-color: rgba(244, 119, 53, 0.3);
   color: #c85c23;
 }
+
+
+/* Разделы административной панели */
+.admin-tabs {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 18px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid rgba(140, 145, 145, 0.2);
+}
+
+.admin-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.admin-tabs button:hover {
+  background: rgba(244, 119, 53, 0.07);
+  color: var(--orange-dark);
+}
+
+.admin-tabs button.is-active {
+  border-color: rgba(244, 119, 53, 0.25);
+  background: rgba(255, 242, 232, 0.9);
+  color: var(--orange-dark);
+}
+
+.admin-tabs button span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 20px;
+  background: rgba(45, 49, 52, 0.07);
+  color: inherit;
+  font-size: 11px;
+}
+
+.admin-section-description {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-vacancy-search select {
+  min-width: 165px;
+  min-height: 48px;
+  padding: 0 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  outline: none;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--text-dark);
+  font: inherit;
+  font-size: 14px;
+}
+
+.admin-vacancy-search select:focus {
+  border-color: rgba(244, 119, 53, 0.7);
+  box-shadow: 0 0 0 3px rgba(244, 119, 53, 0.1);
+}
+
+.admin-table td a {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--orange-dark);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.admin-table td a:hover {
+  text-decoration: underline;
+}
+
+.admin-vacancies-table td:first-child {
+  min-width: 230px;
+  max-width: 320px;
+}
+
+.admin-vacancies-table td:nth-child(2) {
+  min-width: 160px;
+  white-space: normal;
+}
+
+.admin-vacancies-table td:nth-child(5) {
+  min-width: 145px;
+}
+
+.admin-vacancies-table td:first-child strong,
+.admin-vacancies-table td:nth-child(2) strong,
+.admin-logs-table td strong {
+  display: block;
+  margin-bottom: 4px;
+  white-space: normal;
+}
+
+.admin-vacancies-table td:first-child span,
+.admin-vacancies-table td:nth-child(2) span,
+.admin-logs-table td span {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: normal;
+}
+
+.admin-logs-table td:nth-child(2),
+.admin-logs-table td:nth-child(4) {
+  min-width: 190px;
+  white-space: normal;
+}
+
+.admin-logs-table td:nth-child(3) {
+  min-width: 210px;
+  white-space: normal;
+}
+
+.admin-status.is-hidden {
+  border-color: #e6d9f3;
+  background: #f5effb;
+  color: #79549b;
+}
+
+.admin-status.is-unknown {
+  border-color: #eadfc8;
+  background: #fbf5e8;
+  color: #9a7436;
+}
+
+.admin-vacancy-actions {
+  min-width: 155px;
+}
+
+@media (max-width: 760px) {
+  .admin-tabs {
+    overflow-x: auto;
+  }
+
+  .admin-tabs button {
+    flex: 0 0 auto;
+    font-size: 13px;
+  }
+
+  .admin-vacancy-search {
+    flex-direction: column;
+  }
+
+  .admin-vacancy-search select {
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-tabs {
+    gap: 4px;
+  }
+
+  .admin-tabs button {
+    padding: 0 10px;
+  }
+
+  .admin-panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

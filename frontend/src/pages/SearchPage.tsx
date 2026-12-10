@@ -405,7 +405,6 @@ export default function SearchPage() {
                 <span>Сохранить</span>
               </button>
             </div>
-            <p className="feed-swipe-hint">Свайп влево — пропустить · вправо — сохранить</p>
           </div>
           <aside className="feed-context" aria-label="Информация о подборе">
             <section>

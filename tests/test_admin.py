@@ -1,6 +1,6 @@
 from sqlalchemy import select
 
-from app.db.models import RefreshToken, User
+from app.db.models import RefreshToken, User, Vacancy
 
 
 def register_and_login(client, verification_emails, email):
@@ -82,8 +82,13 @@ def test_admin_dashboard_returns_project_statistics(
         "total_users": 2,
         "active_users": 2,
         "blocked_users": 0,
+        "registrations_last_7_days": 2,
+        "users_logged_in_last_7_days": 2,
         "total_vacancies": 0,
         "open_vacancies": 0,
+        "closed_vacancies": 0,
+        "unknown_vacancies": 0,
+        "hidden_vacancies": 0,
         "total_searches": 0,
     }
 
@@ -268,3 +273,150 @@ def test_regular_admin_cannot_change_user_roles(
     )
 
     assert response.status_code == 403
+
+
+
+def test_admin_vacancy_moderation_and_manual_check_are_audited(
+    client,
+    verification_emails,
+    test_database,
+    monkeypatch,
+):
+    admin_token = register_and_login(
+        client,
+        verification_emails,
+        "vacancy-admin@example.com",
+    )
+    make_admin(test_database, "vacancy-admin@example.com")
+
+    with test_database() as db:
+        vacancy = Vacancy(
+            source="hh",
+            external_id="987654",
+            name="Python Developer",
+            url="https://hh.ru/vacancy/987654",
+            employer_name="Example",
+            area_name="Москва",
+            experience="Нет опыта",
+            is_open=True,
+        )
+        db.add(vacancy)
+        db.commit()
+        db.refresh(vacancy)
+        vacancy_id = vacancy.id
+
+    headers = {"Authorization": f"Bearer {admin_token}"}
+
+    open_vacancies = client.get(
+        "/api/v1/admin/vacancies",
+        params={"status": "open"},
+        headers=headers,
+    )
+    assert open_vacancies.status_code == 200
+    assert open_vacancies.json()["total"] == 1
+
+    hidden = client.delete(
+        f"/api/v1/admin/vacancies/{vacancy_id}",
+        headers=headers,
+    )
+    assert hidden.status_code == 200
+    assert hidden.json()["is_hidden"] is True
+
+    hidden_list = client.get(
+        "/api/v1/admin/vacancies",
+        params={"status": "hidden"},
+        headers=headers,
+    )
+    assert hidden_list.status_code == 200
+    assert hidden_list.json()["total"] == 1
+
+    # Скрытая вакансия не должна попадать в пользовательскую базовую выдачу.
+    saved = client.get("/api/v1/vacancies/saved")
+    assert saved.status_code == 200
+    assert saved.json()["items"] == []
+
+    restored = client.post(
+        f"/api/v1/admin/vacancies/{vacancy_id}/restore",
+        headers=headers,
+    )
+    assert restored.status_code == 200
+    assert restored.json()["is_hidden"] is False
+
+    monkeypatch.setattr("app.api.v1.admin.get_vacancy", lambda external_id: None)
+    checked = client.post(
+        f"/api/v1/admin/vacancies/{vacancy_id}/check",
+        headers=headers,
+    )
+    assert checked.status_code == 200
+    assert checked.json()["is_open"] is False
+
+    logs = client.get("/api/v1/admin/audit-logs", headers=headers)
+    assert logs.status_code == 200
+    actions = [item["action"] for item in logs.json()["items"]]
+    assert "vacancy_hidden" in actions
+    assert "vacancy_restored" in actions
+    assert "vacancy_checked" in actions
+    assert all(item["actor_role"] == "admin" for item in logs.json()["items"])
+
+
+def test_user_status_change_is_recorded_in_admin_audit_log(
+    client,
+    verification_emails,
+    test_database,
+):
+    admin_token = register_and_login(
+        client,
+        verification_emails,
+        "audit-admin@example.com",
+    )
+    register_and_login(
+        client,
+        verification_emails,
+        "audit-member@example.com",
+    )
+    make_admin(test_database, "audit-admin@example.com")
+
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    users = client.get("/api/v1/admin/users", headers=headers).json()["items"]
+    member = next(user for user in users if user["email"] == "audit-member@example.com")
+
+    blocked = client.patch(
+        f"/api/v1/admin/users/{member['id']}/status",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert blocked.status_code == 200
+
+    logs = client.get("/api/v1/admin/audit-logs", headers=headers)
+    assert logs.status_code == 200
+    assert any(
+        item["action"] == "user_blocked"
+        and item["target_label"] == "audit-member@example.com"
+        and item["actor_email"] == "audit-admin@example.com"
+        for item in logs.json()["items"]
+    )
+
+
+def test_successful_login_updates_last_login_timestamp(
+    client,
+    verification_emails,
+    test_database,
+):
+    token = register_and_login(
+        client,
+        verification_emails,
+        "last-login@example.com",
+    )
+    make_admin(test_database, "last-login@example.com")
+
+    with test_database() as db:
+        user = db.scalar(select(User).where(User.email == "last-login@example.com"))
+        assert user.last_login_at is not None
+
+    response = client.get(
+        "/api/v1/admin/users",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    user_data = response.json()["items"][0]
+    assert user_data["last_login_at"] is not None
