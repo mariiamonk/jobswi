@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 
 import { getErrorMessage } from '../api/client'
 import './PasswordResetPage.css'
+import PasswordInput from '../components/PasswordInput'
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? ''
@@ -133,10 +134,9 @@ function PasswordResetPage() {
               <form className="register-form" onSubmit={handleSubmit}>
                 <div className="form-field">
                   <label htmlFor="new-password">Новый пароль</label>
-                  <input
+                  <PasswordInput
                     id="new-password"
                     name="newPassword"
-                    type="password"
                     autoComplete="new-password"
                     placeholder="Минимум 12 символов"
                     value={password}
@@ -152,10 +152,9 @@ function PasswordResetPage() {
                   <label htmlFor="new-password-confirmation">
                     Повтори новый пароль
                   </label>
-                  <input
+                  <PasswordInput
                     id="new-password-confirmation"
                     name="newPasswordConfirmation"
-                    type="password"
                     autoComplete="new-password"
                     placeholder="Введи пароль ещё раз"
                     value={passwordConfirmation}

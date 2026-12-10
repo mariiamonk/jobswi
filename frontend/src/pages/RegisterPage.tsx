@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 const CURRENT_YEAR = new Date().getFullYear()
 import './RegisterPage.css'
+import PasswordInput from '../components/PasswordInput'
 
 type RegisterApiResponse = {
   detail?: string | Array<{ msg?: string }>
@@ -188,10 +189,9 @@ function RegisterPage() {
 
                 <div className="form-field">
                   <label htmlFor="register-password">Пароль</label>
-                  <input
+                  <PasswordInput
                     id="register-password"
                     name="password"
-                    type="password"
                     autoComplete="new-password"
                     placeholder="Минимум 12 символов"
                     value={password}
@@ -209,10 +209,9 @@ function RegisterPage() {
                   <label htmlFor="register-password-confirmation">
                     Повтори пароль
                   </label>
-                  <input
+                  <PasswordInput
                     id="register-password-confirmation"
                     name="passwordConfirmation"
-                    type="password"
                     autoComplete="new-password"
                     placeholder="Введи пароль ещё раз"
                     value={passwordConfirmation}
