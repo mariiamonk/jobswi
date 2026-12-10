@@ -19,7 +19,6 @@
   align-items: center;
   justify-content: space-between;
   padding: 20px 0;
-  border-bottom: 1px solid var(--border);
 }
 
 .brand {
@@ -628,7 +627,7 @@
 }
 
 .feature-item {
-  padding-top: 20px;
+  padding: 20px 24px;
   border-top: 1px solid #d8d9d8;
 }
 

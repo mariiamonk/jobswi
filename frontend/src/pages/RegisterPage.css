@@ -11,7 +11,6 @@
   align-items: center;
   justify-content: space-between;
   padding: 23px 0;
-  border-bottom: 1px solid var(--border);
 }
 
 .auth-home-link {

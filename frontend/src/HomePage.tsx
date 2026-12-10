@@ -16,8 +16,6 @@ function HomePage() {
 
     async function checkAuthentication() {
       try {
-        // apiFetch проверит access token и при необходимости
-        // попробует обновить его через refresh endpoint.
         const response = await apiFetch('/api/v1/auth/me')
 
         if (!cancelled) {
