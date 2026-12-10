@@ -64,6 +64,7 @@ function ProfilePage() {
 
   const [name, setName] = useState('')
   const [position, setPosition] = useState('')
+  const [isCreatingSearch, setIsCreatingSearch] = useState(false)
   const [city, setCity] = useState<City>({
     id: '',
     name: '',
@@ -230,7 +231,7 @@ function ProfilePage() {
     setPageError(null)
 
     if (!name.trim()) {
-      setProfileMessage('Введи имя.')
+      setPageError('Введи имя.')
       return
     }
 
@@ -264,7 +265,7 @@ function ProfilePage() {
       setName(updatedProfile.name ?? '')
       setProfileMessage('Профиль сохранён.')
     } catch (error) {
-      setProfileMessage(
+      setPageError(
         error instanceof Error
           ? error.message
           : 'Не удалось сохранить профиль.',
@@ -275,6 +276,7 @@ function ProfilePage() {
   }
 
   function startEditingPreference(preference: SearchPreference) {
+    setIsCreatingSearch(false)
     setEditingPreferenceId(preference.id)
     setEditPosition(preference.position)
     setEditCity({
@@ -403,7 +405,7 @@ function ProfilePage() {
 
       setSearchMessage('Поисковый запрос удалён.')
     } catch (error) {
-      setSearchMessage(
+      setPageError(
         error instanceof Error
           ? error.message
           : 'Не удалось удалить поисковый запрос.',
@@ -419,12 +421,12 @@ function ProfilePage() {
     setPageError(null)
 
     if (!position.trim()) {
-      setSearchMessage('Укажи желаемую должность.')
+      setPageError('Укажи желаемую должность.')
       return
     }
 
     if (city.name.trim() && !city.id) {
-      setSearchMessage('Выбери город из списка.')
+      setPageError('Выбери город из списка.')
       return
     }
     setIsSavingSearch(true)
@@ -460,9 +462,10 @@ function ProfilePage() {
       setExperience('')
       setMetroStations([])
       setSearchOptions(emptySearchOptions())
+      setIsCreatingSearch(false)
       setSearchMessage('Поисковый запрос добавлен.')
     } catch (error) {
-      setSearchMessage(
+      setPageError(
         error instanceof Error
           ? error.message
           : 'Не удалось создать поисковый запрос.',
@@ -501,7 +504,9 @@ function ProfilePage() {
         </Link>
 
         <nav className="profile-navigation">
-          <Link to="/">Главная</Link>
+          <Link to="/profile" aria-current="page">Профиль</Link>
+          <Link to="/search">Поиск</Link>
+          <span className="profile-nav-disabled" aria-disabled="true">Избранное</span>
           <button type="button" onClick={handleLogout}>
             Выйти
           </button>
@@ -510,11 +515,6 @@ function ProfilePage() {
 
       <main className="profile-main">
         <div className="profile-heading">
-          <p className="auth-eyebrow">
-            <span className="eyebrow-line" />
-            YOUR WORKSPACE
-          </p>
-
           <h1>
             Мой <span>профиль</span>
           </h1>
@@ -582,10 +582,10 @@ function ProfilePage() {
           )}
         </div>
 
-        <section className="profile-panel">
+        <div className={`profile-workspace${editingPreferenceId !== null ? ' is-editing-search' : ''}`}>
+        <section className="profile-panel profile-account">
           <div className="panel-heading">
             <div>
-              <p className="form-eyebrow">ACCOUNT</p>
               <h2>Личные данные</h2>
             </div>
 
@@ -631,25 +631,40 @@ function ProfilePage() {
           </form>
         </section>
 
-        <section className="profile-panel">
+        <section className="profile-panel profile-searches">
           <div className="panel-heading">
             <div>
-              <p className="form-eyebrow">YOUR SEARCHES</p>
               <h2>Мои поиски</h2>
             </div>
 
-            <span className="search-count">
-              {preferences.length}
-            </span>
+            <span className="search-count">{preferences.length}</span>
           </div>
 
           <p className="panel-description">
-            Создавай отдельные запросы для разных должностей и городов.
+            Создавай отдельные запросы для разных карьерных целей.
           </p>
+          <div className="profile-search-toolbar">
+            <button
+              type="button"
+              className="profile-create-button"
+              aria-expanded={isCreatingSearch}
+              aria-controls="new-search-panel"
+              disabled={isSavingSearch || isSavingEdit}
+              onClick={() => {
+                setEditingPreferenceId(null)
+                setIsCreatingSearch(!isCreatingSearch)
+              }}
+            >
+              {isCreatingSearch ? '− Закрыть форму' : '+ Создать новый поиск'}
+            </button>
+            {preferences.some((item) => item.is_active) && (
+              <Link className="profile-feed-link" to="/search">К вакансиям ↗</Link>
+            )}
+          </div>
 
           {preferences.length === 0 ? (
             <p className="empty-searches">
-              Пока нет поисковых запросов. Создай первый ниже.
+              Пока нет поисковых запросов. Создай первый, чтобы начать подбор вакансий.
             </p>
             ) : (
               <div className="search-list">
@@ -862,10 +877,16 @@ function ProfilePage() {
                 })}
               </div>
             )}
-          <div className="new-search">
-            <h3>Новый поисковый запрос</h3>
+        </section>
+        {isCreatingSearch && (
+          <section className="profile-panel new-search" id="new-search-panel">
+            <div className="panel-heading">
+              <h2>Новый поисковый запрос</h2>
+              <button type="button" className="search-action" disabled={isSavingSearch} onClick={() => setIsCreatingSearch(false)}>Закрыть ×</button>
+            </div>
+            <p className="panel-description">Настрой условия поиска. Зарплату можно изменить прямо в ленте вакансий.</p>
 
-            <form className="profile-form" onSubmit={handleCreateSearch}>
+            <form className="profile-form profile-create-form" onSubmit={handleCreateSearch}>
               <div className="form-field">
                 <label htmlFor="search-position">Желаемая должность</label>
                 <input
@@ -941,8 +962,9 @@ function ProfilePage() {
               </button>
 
             </form>
-          </div>
-        </section>
+          </section>
+        )}
+        </div>
       </main>
 
       <footer className="profile-footer">

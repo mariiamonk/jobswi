@@ -64,6 +64,7 @@ def search_vacancies(
     area: int | None = None,
     page: int = 0,
     per_page: int = 10,
+    experience: str | None = None,
 ) -> dict:
     """Ищет вакансии через API HeadHunter"""
 
@@ -75,6 +76,8 @@ def search_vacancies(
 
     if area is not None:
         params["area"] = area
+    if experience:
+        params["experience"] = experience
 
     token = get_application_token()
 

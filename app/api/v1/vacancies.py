@@ -1,14 +1,21 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 
-from app.db.models import Vacancy
+from app.api.dependencies import get_current_user
+from app.db.models import SearchPreference, User, Vacancy
 from app.db.session import get_db
+from app.db.user_vacancy import UserVacancy
 from app.services.hh_service import (
     HHServiceError,
     search_vacancies,
 )
 from app.services.vacancy_service import save_vacancies
+from app.services.feed_service import build_feed
 
 
 router = APIRouter(
@@ -94,3 +101,74 @@ def get_saved_vacancies(
         "page": page,
         "per_page": per_page,
     }
+
+
+@router.get("/feed")
+def get_feed(
+    preference_id: int = Query(ge=1),
+    salary_min: int | None = Query(default=None, ge=0),
+    salary_max: int | None = Query(default=None, ge=0),
+    page: int = Query(default=0, ge=0),
+    per_page: int = Query(default=20, ge=1, le=50),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Возвращает персональную порцию карточек вакансий."""
+
+    preference = db.scalar(select(SearchPreference).where(
+        SearchPreference.id == preference_id,
+        SearchPreference.user_id == current_user.id,
+        SearchPreference.is_active.is_(True),
+    ))
+    if preference is None:
+        raise HTTPException(status_code=404, detail="Активный поисковый профиль не найден")
+
+    if salary_min is not None and salary_max is not None and salary_min > salary_max:
+        raise HTTPException(status_code=422, detail="Минимальная зарплата больше максимальной")
+
+    try:
+        return build_feed(db, preference, salary_min, salary_max, page, per_page)
+    except HHServiceError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+
+
+class VacancyDecision(BaseModel):
+    decision: Literal["saved", "skipped"]
+
+
+@router.put("/{vacancy_id}/decision")
+def set_vacancy_decision(
+    vacancy_id: int,
+    data: VacancyDecision,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Сохраняет действие пользователя с карточкой вакансии."""
+
+    if db.get(Vacancy, vacancy_id) is None:
+        raise HTTPException(status_code=404, detail="Вакансия не найдена")
+
+    query = select(UserVacancy).where(
+        UserVacancy.user_id == current_user.id,
+        UserVacancy.vacancy_id == vacancy_id,
+    )
+    record = db.scalar(query)
+    if record is None:
+        record = UserVacancy(
+            user_id=current_user.id,
+            vacancy_id=vacancy_id,
+            decision=data.decision,
+            status="saved" if data.decision == "saved" else None,
+        )
+        db.add(record)
+    elif record.decision != data.decision:
+        record.decision = data.decision
+        record.status = "saved" if data.decision == "saved" else None
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Повтори действие с вакансией") from None
+
+    return {"vacancy_id": vacancy_id, "decision": record.decision, "status": record.status}

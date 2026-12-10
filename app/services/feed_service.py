@@ -1,0 +1,287 @@
+import re
+from html import unescape
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.models import SearchPreference, Vacancy
+from app.db.user_vacancy import UserVacancy
+from app.services.hh_service import search_vacancies
+from app.services.vacancy_service import save_vacancies
+
+
+# Обязательные условия проверяются отдельно от оценки.
+CRITERIA = [
+    'metro', 'skills', 'salary',
+    'work_format', 'schedule', 'employment',
+]
+
+
+def clean_text(value: str | None) -> str:
+    return ' '.join(unescape(re.sub(r'<[^>]+>', '', value or '')).split())
+
+
+def get_ids(items: list[dict] | None) -> set[str]:
+    return {str(item['id']) for item in (items or []) if item.get('id')}
+
+
+def get_salary(item: dict) -> dict:
+    return item.get('salary_range') or item.get('salary') or {}
+
+
+def salary_matches(salary: dict, minimum: int | None, maximum: int | None) -> bool:
+    if minimum is None and maximum is None:
+        return True
+
+    # Сравниваем только месячные зарплаты в рублях.
+    mode = (salary.get('mode') or {}).get('id')
+    if salary.get('currency') != 'RUR' or mode not in (None, 'MONTH'):
+        return False
+
+    lower = salary.get('from')
+    upper = salary.get('to')
+    if lower is None and upper is None:
+        return False
+    if minimum is not None and upper is not None and upper < minimum:
+        return False
+    if maximum is not None and lower is not None and lower > maximum:
+        return False
+    return True
+
+
+def get_metro(item: dict) -> list[dict]:
+    address = item.get('address') or {}
+    stations = address.get('metro_stations') or []
+    if not stations and address.get('metro'):
+        stations = [address['metro']]
+    return stations
+
+
+def get_title_terms(preference: SearchPreference) -> list[str]:
+    """Собирает названия должностей и известные сокращения."""
+
+    positions = [preference.position, *(preference.positions or [])]
+    aliases = {
+        'ml': ['Machine Learning', 'Машинное обучение'],
+        'ds': ['Data Scientist', 'Data Science'],
+    }
+    terms = []
+    for position in positions:
+        name = ' '.join(position.replace('"', ' ').replace('\\', ' ').split())
+        if name:
+            terms.append(name)
+            terms.extend(aliases.get(name.casefold(), []))
+
+    return list(dict.fromkeys(terms))
+
+
+def build_title_query(terms: list[str]) -> str:
+    if not terms:
+        return ''
+    query = ' OR '.join(f'"{term}"' for term in terms)
+    return f'NAME:({query})'
+
+
+def title_matches(name: str, terms: list[str]) -> bool:
+    # Проверяем целые слова: ML не должно совпадать, например, с HTML.
+    def normalize(value: str) -> str:
+        return ' '.join(re.findall(r'[^\W_]+', value.casefold().replace('ё', 'е')))
+
+    title = f' {normalize(name)} '
+    for term in terms:
+        normalized = normalize(term)
+        if normalized and f' {normalized} ' in title:
+            return True
+    return False
+
+
+def experience_matches(item: dict, experience: str | None) -> bool:
+    """Если категория опыта задана, она должна совпадать."""
+
+    if not experience:
+        return True
+    return (item.get('experience') or {}).get('id') == experience
+
+
+def calculate_match(
+    item: dict,
+    preference: SearchPreference,
+    minimum: int | None,
+    maximum: int | None,
+) -> tuple[int | None, list[str]]:
+    scores = {}
+
+    wanted_metro = get_ids(preference.metro_stations)
+    if wanted_metro:
+        actual_metro = {
+            str(station['station_id']) for station in get_metro(item)
+            if station.get('station_id')
+        }
+        scores['metro'] = float(bool(wanted_metro & actual_metro))
+
+    skills = {skill.strip().casefold() for skill in preference.skills if skill.strip()}
+    if skills:
+        snippet = item.get('snippet') or {}
+        text = ' '.join([
+            clean_text(item.get('name')),
+            clean_text(snippet.get('requirement')),
+            clean_text(snippet.get('responsibility')),
+            clean_text(item.get('description')),
+        ]).casefold()
+        actual_skills = {
+            skill['name'].strip().casefold()
+            for skill in (item.get('key_skills') or []) if skill.get('name')
+        }
+        matched = 0
+        for skill in skills:
+            if skill in actual_skills or re.search(
+                rf'(?<!\w){re.escape(skill)}(?!\w)', text,
+            ):
+                matched += 1
+        scores['skills'] = matched / len(skills)
+
+    if minimum is not None or maximum is not None:
+        salary = get_salary(item)
+        lower, upper = salary.get('from'), salary.get('to')
+        # Полное совпадение, если известные границы подтверждают пожелания.
+        full_match = (
+            (minimum is None or (lower is not None and lower >= minimum))
+            and (maximum is None or (upper is not None and upper <= maximum))
+        )
+        scores['salary'] = 1.0 if full_match else (
+            0.5 if salary_matches(salary, minimum, maximum) else 0.0
+        )
+
+    if preference.work_format:
+        formats = get_ids(item.get('work_format'))
+        old_schedule = (item.get('schedule') or {}).get('id')
+        if not formats and old_schedule == 'remote':
+            formats.add('REMOTE')
+        scores['work_format'] = float(preference.work_format in formats)
+
+    if preference.schedules:
+        schedule = (item.get('schedule') or {}).get('id')
+        scores['schedule'] = float(schedule in preference.schedules)
+
+    if preference.employment_types:
+        employment = (item.get('employment') or {}).get('id')
+        matches = employment in preference.employment_types
+        modern_employment = (item.get('employment_form') or {}).get('id')
+        modern_map = {'FULL': 'full', 'PART': 'part', 'PROJECT': 'project', 'VOLUNTEER': 'volunteer'}
+        if modern_map.get(modern_employment) in preference.employment_types:
+            matches = True
+        if item.get('internship') and 'probation' in preference.employment_types:
+            matches = True
+        scores['employment'] = float(matches)
+
+    # Не учитываем критерии, для которых пользователь не задал условия.
+    order = list(dict.fromkeys([*(preference.priority_order or []), *CRITERIA]))
+    active = [criterion for criterion in order if criterion in scores]
+    matched_criteria = [criterion for criterion in active if scores[criterion] > 0]
+    if preference.experience and experience_matches(item, preference.experience):
+        matched_criteria.append('experience')
+    if not active:
+        return None, matched_criteria
+
+    total = 0.0
+    max_total = 0
+    for index, criterion in enumerate(active):
+        weight = len(active) - index
+        total += weight * scores[criterion]
+        max_total += weight
+
+    return round(100 * total / max_total), matched_criteria
+
+
+def build_feed(
+    db: Session,
+    preference: SearchPreference,
+    minimum: int | None,
+    maximum: int | None,
+    page: int,
+    per_page: int,
+) -> dict:
+    terms = get_title_terms(preference)
+    query = build_title_query(terms)
+    if not query:
+        return {'items': [], 'page': page, 'per_page': per_page, 'has_more': False}
+
+    area = int(preference.city_id) if (preference.city_id or '').isdigit() else None
+    result = search_vacancies(
+        text=query,
+        area=area,
+        page=page,
+        per_page=per_page,
+        experience=preference.experience or None,
+    )
+    candidates = {}
+    for item in result.get('items', []):
+        if not item.get('id') or not item.get('name') or not item.get('alternate_url'):
+            continue
+        if item.get('archived') or not salary_matches(get_salary(item), minimum, maximum):
+            continue
+        if not title_matches(item['name'], terms):
+            continue
+        if not experience_matches(item, preference.experience):
+            continue
+        candidates[str(item['id'])] = item
+
+    items_to_save = []
+    for item in candidates.values():
+        snippet = item.get('snippet') or {}
+        description = clean_text(item.get('description') or snippet.get('responsibility') or snippet.get('requirement'))
+        items_to_save.append({**item, 'salary': get_salary(item), 'description': description})
+
+    if items_to_save:
+        save_vacancies(db, items_to_save)
+        vacancies = db.scalars(select(Vacancy).where(
+            Vacancy.source == 'hh', Vacancy.external_id.in_(list(candidates)),
+        )).all()
+    else:
+        vacancies = []
+
+    saved = {vacancy.external_id: vacancy for vacancy in vacancies}
+    seen_ids = set(db.scalars(select(UserVacancy.vacancy_id).where(
+        UserVacancy.user_id == preference.user_id,
+        UserVacancy.vacancy_id.in_([vacancy.id for vacancy in vacancies]),
+    )).all()) if vacancies else set()
+    cards = []
+    for external_id, item in candidates.items():
+        vacancy = saved[external_id]
+        if vacancy.id in seen_ids:
+            continue
+        score, matched = calculate_match(item, preference, minimum, maximum)
+        salary = get_salary(item)
+        snippet = item.get('snippet') or {}
+        cards.append({
+            'id': vacancy.id,
+            'external_id': external_id,
+            'name': vacancy.name,
+            'url': vacancy.url,
+            'employer_name': vacancy.employer_name,
+            'area_name': vacancy.area_name,
+            'salary_from': vacancy.salary_from,
+            'salary_to': vacancy.salary_to,
+            'salary_currency': vacancy.salary_currency,
+            'salary_gross': vacancy.salary_gross,
+            'salary_mode': (salary.get('mode') or {}).get('id'),
+            'experience': vacancy.experience,
+            'employment': vacancy.employment,
+            'schedule': vacancy.schedule,
+            'work_formats': item.get('work_format') or [],
+            'metro_stations': get_metro(item),
+            'description': vacancy.description,
+            'key_skills': [skill['name'] for skill in (item.get('key_skills') or []) if skill.get('name')],
+            'requirements': clean_text(snippet.get('requirement')),
+            'responsibilities': clean_text(snippet.get('responsibility')),
+            'match_score': score,
+            'matched_criteria': matched,
+        })
+
+    cards.sort(key=lambda card: card['match_score'] or 0, reverse=True)
+    return {
+        'items': cards,
+        'page': page,
+        'per_page': per_page,
+        'has_more': page + 1 < result.get('pages', 0),
+    }

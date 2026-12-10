@@ -5,7 +5,7 @@ from sqlalchemy import create_engine, pool
 
 from app.core.config import settings
 from app.db.models import Base
-
+from app.db import user_vacancy
 
 config = context.config
 
