@@ -57,6 +57,14 @@ def get_current_user(
             detail="Аккаунт заблокирован. Обратитесь к администратору.",
         )
 
+    token_version = payload.get("ver", 0)
+    if type(token_version) is not int or token_version != user.auth_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Сессия завершена. Войдите в аккаунт заново.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     return user
 
 

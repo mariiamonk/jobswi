@@ -123,7 +123,10 @@ function LoginPage() {
             </div>
 
             <div className="form-field">
-              <label htmlFor="login-password">Пароль</label>
+              <div className="form-label-row">
+                <label htmlFor="login-password">Пароль</label>
+                <Link to="/password-reset">Забыли пароль?</Link>
+              </div>
               <input
                 id="login-password"
                 name="password"

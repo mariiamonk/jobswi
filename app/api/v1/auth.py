@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 from fastapi import (
@@ -9,7 +10,7 @@ from fastapi import (
     Response,
     status,
 )
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -30,10 +31,13 @@ from app.schemas.auth import (
     UserLogin,
     UserRegister,
     UserResponse,
+    PasswordResetRequest,
+    PasswordResetConfirm,
 )
 from app.services.email_service import (
     EmailServiceError,
     send_verification_email,
+    send_password_reset_email,
 )
 
 
@@ -41,6 +45,8 @@ router = APIRouter(
     prefix="/api/v1/auth",
     tags=["Auth"],
 )
+
+logger = logging.getLogger(__name__)
 
 def prepare_verification_token(user: User) -> str:
     """Создаёт одноразовый токен подтверждения email"""
@@ -266,12 +272,122 @@ def login_user(
         path="/api/v1/auth",
     )
 
-    access_token = create_access_token(user.id)
+    access_token = create_access_token(user.id, user.auth_version)
 
     return {
         "access_token": access_token,
         "token_type": "bearer",
     }
+
+@router.post(
+    "/password-reset/request",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def request_password_reset(
+    request: PasswordResetRequest,
+    db: Session = Depends(get_db),
+):
+    """Отправляет ссылку сброса пароля, не раскрывая наличие аккаунта."""
+
+    generic_response = {
+        "message": (
+            "Если аккаунт с таким адресом существует, "
+            "на него отправлена ссылка для восстановления пароля."
+        )
+    }
+
+    user = db.scalar(
+        select(User).where(User.email == str(request.email))
+    )
+
+    if user is None or not user.is_active:
+        return generic_response
+
+    token = secrets.token_urlsafe(32)
+    user.password_reset_token_hash = hash_token(token)
+    user.password_reset_expires_at = (
+        datetime.now(timezone.utc)
+        + timedelta(minutes=settings.password_reset_token_expire_minutes)
+    )
+    db.commit()
+
+    try:
+        send_password_reset_email(user.email, token)
+    except EmailServiceError:
+        # Не раскрываем, существует ли аккаунт, даже если SMTP недоступен.
+        logger.exception("Не удалось отправить письмо для сброса пароля")
+
+    return generic_response
+
+
+@router.post("/password-reset/confirm")
+def confirm_password_reset(
+    reset_data: PasswordResetConfirm,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    """Устанавливает новый пароль и завершает все предыдущие сессии."""
+
+    now = datetime.now(timezone.utc)
+    token_hash = hash_token(reset_data.token)
+
+    user = db.scalar(
+        select(User)
+        .where(User.password_reset_token_hash == token_hash)
+        .with_for_update()
+    )
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ссылка недействительна или срок её действия истёк.",
+        )
+
+    expires_at = user.password_reset_expires_at
+    if expires_at is not None and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+    if expires_at is None or expires_at <= now:
+        user.password_reset_token_hash = None
+        user.password_reset_expires_at = None
+        db.commit()
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Ссылка недействительна или срок её действия истёк. "
+                "Запросите восстановление пароля повторно."
+            ),
+        )
+
+    user.password_hash = hash_password(reset_data.new_password)
+    user.password_reset_token_hash = None
+    user.password_reset_expires_at = None
+    user.auth_version += 1
+
+    db.execute(
+        update(RefreshToken)
+        .where(
+            RefreshToken.user_id == user.id,
+            RefreshToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+
+    db.commit()
+
+    response.delete_cookie(
+        key="jobswi_refresh_token",
+        path="/api/v1/auth",
+        secure=settings.refresh_token_cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+
+    return {
+        "message": "Пароль успешно изменён. Теперь войдите с новым паролем."
+    }
+
 
 @router.post(
     "/refresh",
@@ -385,7 +501,7 @@ def refresh_access_token(
     )
 
     return {
-        "access_token": create_access_token(user.id),
+        "access_token": create_access_token(user.id, user.auth_version),
         "token_type": "bearer",
     }
 

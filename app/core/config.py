@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     )
 
     email_verification_token_expire_minutes: int = 30
+    password_reset_token_expire_minutes: int = 30
+    frontend_base_url: str = "http://localhost:5173"
 
     smtp_host: str | None = None
     smtp_port: int = 587

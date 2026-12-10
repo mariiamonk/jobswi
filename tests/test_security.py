@@ -43,6 +43,7 @@ def test_create_access_token_contains_user_id_and_expiration():
     )
 
     assert payload["sub"] == "123"
+    assert payload["ver"] == 0
     assert "exp" in payload
 
 def test_decode_access_token_returns_payload():
