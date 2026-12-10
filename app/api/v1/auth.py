@@ -228,6 +228,12 @@ def login_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Аккаунт заблокирован. Обратитесь к администратору.",
+        )
+
     if not user.is_email_verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -335,9 +341,16 @@ def refresh_access_token(
 
     user = db.get(User, stored_token.user_id)
 
-    if user is None or not user.is_email_verified:
+    if user is None or not user.is_email_verified or not user.is_active:
         stored_token.revoked_at = now
         db.commit()
+        response.delete_cookie(
+            key="jobswi_refresh_token",
+            path="/api/v1/auth",
+            secure=settings.refresh_token_cookie_secure,
+            httponly=True,
+            samesite="lax",
+        )
 
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

@@ -50,6 +50,15 @@ class User(Base):
     role: Mapped[str] = mapped_column(
         String(20),
         default="user",
+        server_default=text("'user'"),
+        nullable=False,
+    )
+
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        server_default=text("true"),
+        nullable=False,
     )
 
     created_at: Mapped[datetime] = mapped_column(

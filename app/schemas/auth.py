@@ -53,6 +53,7 @@ class UserResponse(BaseModel):
     id: int
     email: EmailStr
     role: str
+    is_active: bool
     is_email_verified: bool
     name: str | None = Field(
         default=None,

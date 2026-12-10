@@ -507,6 +507,9 @@ function ProfilePage() {
           <Link to="/profile" aria-current="page">Профиль</Link>
           <Link to="/search">Поиск</Link>
           <Link to="/favorites">Избранное</Link>
+          {(user?.role === 'admin' || user?.role === 'superadmin') && (
+            <Link to="/admin">Администрирование</Link>
+          )}
           <button type="button" onClick={handleLogout}>
             Выйти
           </button>
