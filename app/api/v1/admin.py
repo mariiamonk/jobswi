@@ -26,6 +26,7 @@ from app.schemas.admin import (
     UserRoleUpdate,
     UserStatusUpdate,
 )
+from app.services.providers import verify_listing
 from app.services.hh_service import HHServiceError, get_vacancy
 from app.services.vacancy_service import save_vacancies
 
@@ -54,7 +55,7 @@ def add_audit_log(
             action=action,
             target_type=target_type,
             target_id=str(target_id) if target_id is not None else None,
-            target_label=target_label,
+            target_label=target_label[:255] if target_label else None,
         )
     )
 
@@ -187,6 +188,7 @@ def update_user_status(
     user.is_active = data.is_active
 
     if changed and not data.is_active:
+        user.auth_version += 1
         now = datetime.now(timezone.utc)
         active_tokens = db.scalars(
             select(RefreshToken).where(
@@ -276,6 +278,7 @@ def update_user_role(
 
 @router.get("/vacancies", response_model=AdminVacanciesResponse)
 def get_admin_vacancies(
+    source: Literal["hh","trudvsem","superjob"] | None = None,
     q: str | None = Query(default=None, max_length=160),
     status_filter: Literal["all", "open", "closed", "unknown", "hidden"] = Query(
         default="all",
@@ -289,6 +292,8 @@ def get_admin_vacancies(
     """Возвращает вакансии и последнее известное состояние их актуальности."""
 
     statement = select(Vacancy)
+    if source:
+        statement = statement.where(Vacancy.source == source)
 
     if q and q.strip():
         pattern = f"%{q.strip()}%"
@@ -345,19 +350,17 @@ def check_admin_vacancy(
     current_admin: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
-    """Проверяет состояние вакансии непосредственно через HeadHunter."""
+    """Проверяет состояние вакансии непосредственно на исходной площадке."""
 
     vacancy = db.get(Vacancy, vacancy_id)
     if vacancy is None:
         raise HTTPException(status_code=404, detail="Вакансия не найдена")
-    if vacancy.source != "hh":
-        raise HTTPException(
-            status_code=400,
-            detail="Для этого источника автоматическая проверка пока не поддерживается",
-        )
-
     try:
-        fresh_vacancy = get_vacancy(vacancy.external_id)
+        if vacancy.source == "hh":
+            fresh_vacancy = get_vacancy(vacancy.external_id)
+        else:
+            fresh_vacancy = verify_listing(vacancy.source,vacancy.external_id,vacancy.url)
+            fresh_vacancy['area'] = {'name':vacancy.area_name or fresh_vacancy['area']['name']}
     except HHServiceError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
 
@@ -366,7 +369,7 @@ def check_admin_vacancy(
         vacancy.fetched_at = datetime.now(timezone.utc)
         status_label = "Закрыта или удалена на HeadHunter"
     else:
-        save_vacancies(db, [fresh_vacancy])
+        save_vacancies(db, [fresh_vacancy],source=vacancy.source)
         vacancy = db.get(Vacancy, vacancy_id)
         status_label = (
             "Актуальна" if vacancy.is_open is True
@@ -451,6 +454,7 @@ def restore_admin_vacancy(
 
 @router.get("/audit-logs", response_model=AdminAuditLogsResponse)
 def get_admin_audit_logs(
+    q: str | None = Query(None,max_length=160),
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=100),
     _: User = Depends(get_current_admin),
@@ -458,9 +462,15 @@ def get_admin_audit_logs(
 ):
     """Показывает журнал действий администраторов и суперадминистратора."""
 
-    total = db.scalar(select(func.count(AdminAuditLog.id))) or 0
+    statement = select(AdminAuditLog)
+    if q and q.strip():
+        pattern = f"%{q.strip()}%"
+        statement = statement.where(or_(AdminAuditLog.actor_email.ilike(pattern),
+                                        AdminAuditLog.target_label.ilike(pattern),
+                                        AdminAuditLog.action.ilike(pattern)))
+    total = db.scalar(select(func.count()).select_from(statement.subquery())) or 0
     logs = db.scalars(
-        select(AdminAuditLog)
+        statement
         .order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc())
         .offset((page - 1) * per_page)
         .limit(per_page)
@@ -485,3 +495,70 @@ def ranking_stats(admin: User = Depends(get_current_admin), db: Session = Depend
         func.count(func.distinct(E.user_id))
     ).where(E.shown >= int(time.time()) - 7*86400)).one()
     return dict(zip(('shown','details','clicks','saved','skipped','users'), stats))
+
+
+@router.get('/analytics')
+def analytics(days: int = Query(7,ge=1,le=90), _: User = Depends(get_current_admin),
+              db: Session = Depends(get_db)):
+    """Actual impressions, source batches and database inventory are distinct."""
+    import time
+    from collections import Counter
+    from app.db.models import Exposure as E, FeedRun as R
+    from app.services.providers import NAMES, active
+
+    start = int(time.time()) - days*86400
+    sources = []
+    for src, enabled in active().items():
+        funnel = db.execute(select(
+            func.count(E.id).label('shown'),func.count(E.details).label('details'),
+            func.count(E.source_click).label('clicks'),
+            func.count(E.id).filter(E.outcome=='saved').label('saved'),
+            func.count(E.id).filter(E.outcome=='skipped').label('skipped'),
+            func.count(func.distinct(E.user_id)).label('users')
+        ).select_from(E).join(Vacancy,E.vacancy_id==Vacancy.id)
+          .where(Vacancy.source==src,E.shown>=start)).mappings().one()
+        batches = db.execute(select(
+            func.count(R.id).label('runs'),func.count(R.error).label('errors'),
+            func.coalesce(func.sum(R.scanned),0).label('scanned'),
+            func.coalesce(func.sum(R.returned),0).label('returned'),
+            func.avg(R.elapsed_ms).label('avg_ms'),func.max(R.created).label('last')
+        ).where(R.source==src,R.created>=start)).mappings().one()
+        excluded = Counter()
+        for row in db.scalars(select(R.excluded).where(R.source==src,R.created>=start)
+                              .execution_options(yield_per=500)):
+            excluded.update(row)
+        last_error = db.execute(select(R.created,R.error).where(
+            R.source==src,R.created>=start,R.error.is_not(None)).order_by(R.id.desc()).limit(1)).first()
+        inventory = db.scalar(select(func.count(Vacancy.id)).where(
+            Vacancy.source==src,Vacancy.is_hidden.is_(False),Vacancy.is_open.is_(True)))
+        sources.append(dict(source=src,name=NAMES[src],enabled=enabled,inventory=inventory,
+                            **funnel,**batches,excluded=dict(excluded),
+                            last_error=list(last_error) if last_error else None))
+    users = db.scalar(select(func.count(func.distinct(E.user_id))).where(E.shown>=start))
+    return dict(days=days,users=users,sources=sources)
+
+
+@router.post('/training-export')
+def export_training(days: int = Query(7,ge=1,le=90),
+                    admin: User = Depends(get_current_superadmin),db: Session = Depends(get_db)):
+    """Export a bounded sample. Group within a feed, without stable user identifiers."""
+    import time
+    from fastapi.responses import JSONResponse
+    from app.db.models import Exposure as E
+
+    query = select(E,Vacancy.source).join(Vacancy,E.vacancy_id==Vacancy.id).where(
+        E.shown>=int(time.time())-days*86400).order_by(E.shown.desc(),E.id).limit(5001)
+    records = db.execute(query).all()
+    rows = []
+    for e,src in records[:5000]:
+        f = e.features
+        semantic = f.get('semantic') or {}
+        rows.append(dict(group=e.batch,source=src,position=e.position,day_utc=e.shown//86400,
+            version=f.get('version'),score=f.get('score'),title_score=f.get('title'),
+            full=f.get('full'),interest=f.get('interest'),coverage=f.get('coverage'),
+            criteria={k:v for k,v in (f.get('criteria') or {}).items() if isinstance(v,(int,float))},
+            similarity={k:semantic.get(k) for k in ('mode','role','affinity','relevance','overlap')},
+            details=e.details is not None,click=e.source_click is not None,outcome=e.outcome))
+    add_audit_log(db,admin,'training_export','analytics',None,f'Дней: {days}, строк: {len(rows)}')
+    db.commit()
+    return JSONResponse({'rows':rows,'truncated':len(records)>5000},headers={'Cache-Control':'no-store'})

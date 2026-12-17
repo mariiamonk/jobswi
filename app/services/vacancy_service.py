@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.db.models import Vacancy
@@ -18,8 +19,9 @@ def parse_datetime(value: str | None) -> datetime | None:
 def save_vacancies(
     db: Session,
     items: list[dict],
+    *, source: str = "hh",
 ) -> int:
-    """Сохраняет вакансии HeadHunter или обновляет существующие"""
+    """Сохраняет вакансии одного источника или обновляет существующие"""
 
     saved_count = 0
 
@@ -31,13 +33,6 @@ def save_vacancies(
 
             if not external_id or not name or not url:
                 continue
-
-            vacancy = db.scalar(
-                select(Vacancy).where(
-                    Vacancy.source == "hh",
-                    Vacancy.external_id == str(external_id),
-                )
-            )
 
             salary = item.get("salary") or {}
             employer = item.get("employer") or {}
@@ -66,19 +61,12 @@ def save_vacancies(
                 "is_open": not item.get("archived", False),
             }
 
-            if vacancy is None:
-                vacancy = Vacancy(
-                    source="hh",
-                    external_id=str(external_id),
-                    **values,
-                )
-                db.add(vacancy)
-            else:
-                for field, value in values.items():
-                    setattr(vacancy, field, value)
-
+            insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
+            statement = insert(Vacancy).values(source=source, external_id=str(external_id), **values)
+            # Never reset the administrator's visibility flags during refresh.
+            db.execute(statement.on_conflict_do_update(
+                index_elements=[Vacancy.source, Vacancy.external_id], set_=values))
             saved_count += 1
-
         db.commit()
 
     except Exception:

@@ -34,6 +34,7 @@ export type Salary = {
   salary_gross: boolean | null
 }
 export type Vacancy = Salary & {
+  source?: string
   id: number
   name: string
   employer_name: string | null

@@ -39,7 +39,7 @@ export default function SearchPage() {
     preview ? null : '/search-preferences',
   )
   const [params, setParams] = useSearchParams()
-  const [range, setRange] = useState({ min: '', max: '', radius: 1500 })
+  const [range, setRange] = useState<DeckProps['range']>({ min: '', max: '', radius: 1500 })
   const profiles = preview ? examples : (data?.filter((p) => p.is_active) ?? [])
   const selected = profiles.find((p) => String(p.id) === params.get('profile')) || profiles[0]
   if (loading) return <CatLoader />
@@ -59,8 +59,8 @@ export default function SearchPage() {
     )
   const initial = String(selected.id)
   // В адресе сохраняем только профиль. Зарплата остаётся в текущей ленте.
-  function setFilters({ profile, min, max, radius }: Filters) {
-    setRange({ min, max, radius })
+  function setFilters({ profile, min, max, radius, source }: Filters) {
+    setRange({ min, max, radius, source })
     if (!preview && profile !== initial) setParams({ profile }, { replace: true })
   }
   return (
@@ -79,7 +79,7 @@ type DeckProps = {
   profiles: ProfileChoice[]
   initial: string
   preview: boolean
-  range: Pick<Filters, 'min' | 'max' | 'radius'>
+  range: Pick<Filters, 'min' | 'max' | 'radius' | 'source'>
   setFilters: (filters: Filters) => void
 }
 function Deck({ profiles, initial, preview, range, setFilters }: DeckProps) {
@@ -143,7 +143,14 @@ function Deck({ profiles, initial, preview, range, setFilters }: DeckProps) {
     return () => window.removeEventListener('keydown', key)
   })
   const form = (
-    <FilterForm profiles={profiles} current={filters} onApply={apply} busy={saving} key={uid} />
+    <FilterForm
+      preview={preview}
+      profiles={profiles}
+      current={filters}
+      onApply={apply}
+      busy={saving}
+      key={uid}
+    />
   )
   return (
     <>

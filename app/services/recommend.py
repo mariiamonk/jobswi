@@ -82,10 +82,13 @@ def parse(data):
 
 def content(db, vid, background=False):
     with _locks[vid % len(_locks)]:
-        external = db.scalar(select(Vacancy.external_id).where(
-            Vacancy.id == vid, Vacancy.is_hidden.is_(False), Vacancy.source == 'hh'))
-        if not external:
+        vacancy = db.scalar(select(Vacancy).where(
+            Vacancy.id == vid, Vacancy.is_hidden.is_(False)))
+        if not vacancy:
             raise HTTPException(404, 'Вакансия недоступна')
+        if vacancy.source != 'hh':
+            return dict(description=vacancy.description or '',skills=[],archived=vacancy.is_open is False)
+        external = vacancy.external_id
         cached = db.get(JobContent, vid)
         if cached and cached.fetched > time.time()-TTL:
             return cached.payload

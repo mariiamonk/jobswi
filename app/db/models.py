@@ -408,3 +408,16 @@ class Exposure(Base):
     source_click: Mapped[int | None] = mapped_column(Integer)
     outcome: Mapped[str | None] = mapped_column(String(8))
     decided: Mapped[int | None] = mapped_column(Integer)
+
+
+class FeedRun(Base):
+    """One aggregate per requested source, no identity, title or query."""
+    __tablename__ = 'feed_runs'
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created: Mapped[int] = mapped_column(Integer, index=True)
+    source: Mapped[str] = mapped_column(String(30))
+    scanned: Mapped[int] = mapped_column(Integer)
+    returned: Mapped[int] = mapped_column(Integer)
+    elapsed_ms: Mapped[int] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(String(40))
+    excluded: Mapped[dict] = mapped_column(JSON)

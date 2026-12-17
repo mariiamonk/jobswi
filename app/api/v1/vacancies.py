@@ -1,4 +1,4 @@
-from app.services import semantic
+from app.services import semantic, providers
 from app.services import recommend
 from pydantic import Field
 from typing import Literal
@@ -120,8 +120,14 @@ def get_saved_vacancies(
     }
 
 
+@router.get("/sources")
+def sources(_: User = Depends(get_current_user)):
+    return {k: providers.NAMES[k] for k, enabled in providers.active().items() if enabled}
+
+
 @router.get("/feed")
 def get_feed(
+    source: Literal["all","hh","trudvsem","superjob"] = "all",
     preference_id: int = Query(ge=1),
     salary_min: int | None = Query(default=None, ge=0),
     salary_max: int | None = Query(default=None, ge=0),
@@ -145,15 +151,17 @@ def get_feed(
     if salary_min is not None and salary_max is not None and salary_min > salary_max:
         raise HTTPException(status_code=422, detail="Минимальная зарплата больше максимальной")
 
+    if source != "all" and not providers.active()[source]:
+        raise HTTPException(422, "Площадка отключена. Выбери другой источник.")
     try:
-        return build_feed(db, preference, salary_min, salary_max, page, per_page, pages_per_batch, radius_m)
+        return build_feed(db, preference, salary_min, salary_max, page, per_page, pages_per_batch, radius_m, source)
     except HHServiceError as error:
         raise HTTPException(status_code=429 if error.retry_after else 502, headers={"Retry-After": str(error.retry_after)} if error.retry_after else None, detail=str(error)) from error
 
 
 class VacancyDecision(BaseModel):
     ticket: str | None = Field(default=None, max_length=8192)
-    position: int = Field(default=1, ge=1, le=150)
+    position: int = Field(default=1, ge=1, le=250)
     decision: Literal["saved", "skipped"]
 
 
@@ -261,6 +269,7 @@ def get_favorites(
     return {**result, "items": [
         {
             "id": vacancy.id,
+            "source": vacancy.source,
             "name": vacancy.name,
             "employer_name": vacancy.employer_name,
             "area_name": vacancy.area_name,
@@ -320,7 +329,7 @@ def vacancy_details(vacancy_id: int, current_user: User = Depends(get_current_us
 
 class Observation(BaseModel):
     ticket: str = Field(max_length=8192)
-    position: int = Field(ge=1, le=150)
+    position: int = Field(ge=1, le=250)
     event: Literal["shown", "details", "source_click"]
 
 

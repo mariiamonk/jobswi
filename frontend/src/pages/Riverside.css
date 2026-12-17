@@ -77,3 +77,44 @@
   .river .samples {gap:9px}
   .river .samples button {font-size:13px}
 }
+
+/* JobSwi auth viewport v2 */
+.auth-page .auth-layout {
+  min-width: 0;
+  width: min(1060px, 100% - 2 * var(--gutter));
+}
+.auth-page .auth-box form, .auth-page .auth-box label { min-width: 0; }
+@media (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .auth-page {
+    --scene: clamp(210px, 44svh, 510px);
+    background: #30262b;
+    position: relative;
+    isolation: isolate;
+    padding-bottom: max(20px,env(safe-area-inset-bottom));
+  }
+  .auth-page::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: var(--scene);
+    background: linear-gradient(transparent 65%, #30262b 100%),
+      url('/window.webp') 19% 34% / cover no-repeat;
+    pointer-events: none;
+  }
+  .auth-page .auth-layout, .auth-page.auth-register .auth-layout {
+    display: block;
+    flex: none;
+    min-height: 0;
+    max-width: 460px;
+    margin-inline: auto;
+    padding: max(26px, min(calc(var(--scene) - 142px), 100svh - 506px)) 0 0;
+  }
+  .auth-page.auth-register .auth-layout {
+    padding-top: max(18px, min(calc(var(--scene) - 162px), 100svh - 676px));
+  }
+  .auth-page .auth-layout .auth-box {
+    width: 100%;
+    margin-inline: auto;
+  }
+}

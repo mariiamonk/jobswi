@@ -1,5 +1,10 @@
 import type { Salary, Status } from '../api/types'
 
+export const platforms: Record<string, string> = {
+  hh: 'hh.ru',
+  trudvsem: 'Работа России',
+  superjob: 'SuperJob',
+}
 export const criteria: Record<string, string> = {
   metro: 'Метро',
   skills: 'Навыки',
