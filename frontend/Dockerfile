@@ -9,7 +9,7 @@ RUN npm ci
 
 COPY . .
 
-RUN npm run build
+RUN npm run build && find dist -type f -exec chmod 0644 {} +
 
 FROM nginx:stable-alpine
 
