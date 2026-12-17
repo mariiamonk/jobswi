@@ -1,0 +1,79 @@
+.river {color:#201c20;background:#201c20;--cream:#faf5e9;--edge:clamp(18px,5vw,100px)}
+.river .sky {position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;min-height:max(640px,min(100svh,70vw));padding:clamp(16px,2vw,32px) var(--edge) 0;background:linear-gradient(120deg,#ffbeb2,#c4aed9)}
+.river .sky:before {content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#17131ce6,transparent 35%),url('/river.webp') 50% 58%/cover}
+.river .sky header {display:grid;grid-template-columns:1fr auto 1fr;width:100%;align-items:center}
+.river header img {display:block}
+.river header>a:first-child {justify-self:start}
+.river nav,.river .sky header>a:last-child,.river .mast a,.river .lines a {display:flex;align-items:center;justify-content:center;gap:12px;min-height:44px;background:#1a171cf2;color:white;border:1px solid #ffffff36;border-radius:10px;font-size:15px;font-weight:750;padding-inline:20px;backdrop-filter:blur(16px)}
+.river .sky header>a:last-child {justify-self:end;background:#fff9edba;color:#19171c}
+.river nav {gap:0;padding:0 6px}
+.river nav a {padding:12px 18px;font-size:14px}
+.river .mast {text-align:center;display:grid;justify-items:center;margin:clamp(32px,5svh,80px) 0 0}
+.river .mast h1 {font-size:clamp(100px,min(16vw,23svh),260px);font-weight:800;letter-spacing:-.088em;line-height:1;padding-right:.07em;color:#19171c}
+.river .mast h1 span {color:#da490c}
+.river .mast p {font-size:clamp(16px,1.55vw,24px);font-weight:750;line-height:1.16;letter-spacing:-.04em;margin:20px auto 26px}
+.river .mast a {min-height:52px;padding:0 32px}
+.river .caption {margin:auto 0 0;align-self:start;padding:145px 0 clamp(80px,7vw,120px);color:var(--cream);font-weight:700;font-size:clamp(26px,4.7vw,86px);letter-spacing:-.058em;line-height:1.09;text-shadow:0 2px 24px #15121680}
+.river em {color:#eaff94;font-style:normal}
+.river .paper {position:relative;background:var(--cream);border-radius:30px 30px 0 0;margin-top:-30px;padding:1px var(--edge) 32px}
+.river .paper>* {max-width:1380px;margin:clamp(48px,6vw,104px) auto 0}
+.river h2 {font-size:clamp(34px,5.7vw,94px);line-height:1.08;letter-spacing:-.066em;margin-bottom:24px}
+.river .samples {display:flex;gap:clamp(12px,3vw,52px);flex-wrap:wrap;margin-bottom:20px}
+.river .samples button {min-height:44px;font-weight:700;color:#645c57;letter-spacing:-.03em;font-size:clamp(14px,1.35vw,22px);border-bottom:2px solid transparent}
+.river .samples [aria-pressed=true] {border-color:currentColor;color:#18171b}
+.river article {display:grid;grid-template-columns:1.45fr 1fr;align-items:start;gap:32px;padding:clamp(20px,4vw,70px);border-radius:18px}
+.river article,.river details:nth-of-type(4) {background:linear-gradient(115deg,#c7bce7,#ffb5b2 66%,#ffdcc0)}
+.river article[data-choice="1"],.river details:nth-of-type(2) {background:linear-gradient(100deg,#d6ed8f,#f7edb6)}
+.river article[data-choice="2"],.river details:nth-of-type(3) {background:linear-gradient(100deg,#ffc49d,#ffd6ca)}
+.river h3 {font-size:clamp(28px,3.8vw,65px);letter-spacing:-.055em;line-height:1.08;margin:0 0 16px; text-box-trim: trim-start; text-box-edge: cap alphabetic}
+.river article p,.river details p {max-width:50ch;font-size:clamp(16px,1.38vw,22px);line-height:1.45}
+.river .lines div {padding:12px 0;border-top:1px solid #21191b52}
+.river .lines a {margin-top:16px;justify-content:space-between;padding:12px 16px}
+.river details {background:#fffaf1;border-radius:14px;padding:0 clamp(16px,2.4vw,42px);margin-top:4px}
+.river summary {display:flex;align-items:center;justify-content:space-between;gap:14px;padding:22px 0;font-size:clamp(18px,2vw,34px);line-height:1.16;letter-spacing:-.04em;font-weight:750}
+.river summary svg {flex:none}
+.river details[open] svg {transform:rotate(45deg)}
+.river details p {padding-bottom:30px;max-width:65ch}
+.river footer {display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;border-top:1px solid #21191b36;padding-top:26px}
+@media (hover:hover) {
+  .river nav a:hover,.river footer a:hover {text-decoration:underline;text-underline-offset:4px}
+  .river .mast a:hover,.river .lines a:hover {background:#39303a}
+}
+.auth-page {min-height:100svh;background:#30262b url('/window.webp') 36% center/cover no-repeat;display:flex;flex-direction:column;padding-bottom:24px}
+.auth-page>.public-header {display:flex;align-items:center;justify-content:space-between;padding:18px 0;min-height:0}
+.auth-page>.public-header a {display:flex;align-items:center;border:1px solid #fff9;border-radius:12px;background:#fff8eacc;padding:6px 12px;min-height:44px;backdrop-filter:blur(18px)}
+.auth-page .auth-layout {display:flex;justify-content:flex-end;align-items:center;flex:1;min-height:0;padding:14px 0;margin-block:0}
+.auth-page .auth-layout .auth-box {width:min(100%,460px);min-width:0;margin:0;border:1px solid #fff9;background:#fff9f0e3;border-radius:22px;box-shadow:0 18px 65px #1c111c24;-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+.auth-page .auth-box :is(input,.btn) {border-radius:12px}
+.auth-page .auth-box .btn.primary {color:white;background:#211e22}
+.auth-page .auth-box input {font-size:16px}
+.bar {background:#fffaf0cc;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);}
+.cat-loader picture {width:min(100%,160px,24svh)}
+@media(max-width:760px) {
+  .river .sky {min-height:max(620px,96svh);padding-inline:16px}
+  .river .sky:before {background:linear-gradient(0deg,#17131cf5,transparent 32%),url('/river.webp') 71% bottom/auto 78% no-repeat;mask-image:linear-gradient(transparent 22%,black 37%)}
+  .river .sky header {grid-template-columns:auto 1fr auto;gap:10px}
+  .river nav {justify-self:center;padding:0 3px}
+  .river nav a {padding:12px 9px;font-size:13px}
+  .river nav a:last-child {display:none}
+  .river .sky header>a:last-child {font-size:14px;padding-inline:12px;gap:3px}
+  .river .mast {margin-top:clamp(30px,7svh,78px)}
+  .river .mast h1 {font-size:min(25vw,15svh)}
+  .river .mast p {margin:14px auto 22px}
+  .river .caption {padding:180px 0 64px;font-size:clamp(22px,6.8vw,40px)}
+  .river .paper {border-radius:20px 20px 0 0;margin-top:-20px}
+  .river article {grid-template-columns:1fr;gap:24px}
+  .river footer {font-size:14px}
+  .auth-page {background:linear-gradient(transparent 75%,#30262b) top/100% clamp(240px,45svh,420px) no-repeat,url('/window.webp') 17% top/max(100%,clamp(360px,67.5svh,630px)) auto no-repeat,#30262b}
+  .auth-page>.public-header {padding:12px 0}
+  .auth-page>.public-header .brand {font-size:22px}
+  .auth-page>.public-header a {padding:6px 9px}
+  .auth-page .auth-layout {justify-content:center;align-items:flex-start;padding-top:clamp(88px,calc(100svh - 580px),245px)}
+  .auth-page.auth-register .auth-layout {padding-top:clamp(58px,calc(100svh - 745px),190px)}
+  .auth-page .auth-layout .auth-box {padding:20px}
+}
+@media(max-width:365px) {
+  .river .sky header>a:last-child svg {display:none}
+  .river .samples {gap:9px}
+  .river .samples button {font-size:13px}
+}

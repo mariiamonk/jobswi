@@ -868,7 +868,7 @@
   min-height: clamp(245px, 56svh, 560px);
 }
 .cat-loader picture {
-  width: min(100%, 360px, 65svh);
+  width: min(100%, 220px, 46vw, 40svh);
 }
 .cat-loader img {
   display: block;
@@ -889,5 +889,5 @@
 }
 @media (max-height: 540px) {
   .cat-loader { min-height: 0; padding: 12px; }
-  .cat-loader picture { width: min(100%, 45svh); }
+  .cat-loader picture { width: min(100%, 160px, 35svh); }
 }

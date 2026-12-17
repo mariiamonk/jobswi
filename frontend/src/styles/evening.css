@@ -1,0 +1,145 @@
+/* Панорама остаётся декоративной. Контраст текста задают отдельные слои. */
+.feed-side section.panel:has(> .matches),
+.job-detail .matches {
+  background:
+    linear-gradient(110deg, #20171ee6, #291a24ac),
+    url('/window.webp') 62% 48% / cover #352533;
+  color: #fffaf3;
+}
+.matches :is(h3, small, p) {
+  color: inherit;
+}
+.matches .tag {
+  background: #fffaf0ed;
+  color: #241e20;
+  border: 1px solid #fff9;
+  backdrop-filter: blur(8px);
+}
+
+/* Ссылка на историю не конкурирует с переходом в ленту. */
+.page-head .btn[href$='view=skipped'] {
+  min-height: 44px;
+  height: auto;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 4px;
+  color: #52474a;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: #52474a77;
+}
+.page-head .btn[href$='view=skipped']:hover {
+  background: transparent;
+  color: var(--accent);
+}
+.page-head .btn[href$='view=skipped'] + p {
+  margin-top: 0;
+}
+
+/* Четыре фрагмента одного городского пейзажа. */
+.metrics[role='group'] button.metric {
+  background:
+    linear-gradient(#fff4e2eb, #fff4eabf 60%, #fff4ea05 98%),
+    url('/river.webp') var(--slice, 0%) 59% / 315% auto no-repeat #f8d4c6;
+  color: #211b20;
+  border: 0;
+  border-radius: 16px;
+  padding: 14px clamp(12px, 1.45vw, 24px) 36px;
+  min-height: 106px;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.metrics button.metric:nth-child(2) {
+  --slice: 30%;
+}
+.metrics button.metric:nth-child(3) {
+  --slice: 56%;
+}
+.metrics button.metric:nth-child(4) {
+  --slice: 100%;
+}
+.metrics[role='group'] button.metric[aria-pressed='true'] {
+  box-shadow:
+    inset 0 0 0 2px #292125,
+    inset 0 0 0 4px #fff9ed;
+}
+@media (hover: hover) {
+  .metrics[role='group'] button.metric[aria-pressed='false']:hover {
+    box-shadow: inset 0 0 0 2px #5d403a99;
+  }
+}
+.profile-layout .account {
+  --inset: clamp(20px, 2.4vw, 32px);
+  padding: var(--inset);
+  background: #fffdf9;
+}
+.profile-layout .account::before {
+  content: '';
+  display: block;
+  height: clamp(92px, 9vw, 132px);
+  margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) -20px;
+  background: url('/river.webp') center 68% / cover #f6c2ac;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.account .identity {
+  align-items: flex-start;
+}
+.account .identity > div:last-child {
+  padding-top: 29px;
+  min-width: 0;
+}
+.account .identity .avatar {
+  background: #ffe2c3;
+  box-shadow: 0 0 0 4px #fffdf9;
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.saved-searches > h2 span {
+  background: #ffe1ca;
+}
+@media (max-width: 1000px) {
+  .metrics[role='group'] button.metric {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 3px;
+    padding: 12px 12px 34px;
+  }
+  .metrics[role='group'] button.metric span {
+    font-size: 14px;
+  }
+  .metrics[role='group'] button.metric b {
+    font-size: 24px;
+  }
+}
+@media (max-width: 760px) {
+  .profile-layout .account {
+    --inset: 16px;
+  }
+  .metrics[role='group'] button.metric {
+    min-height: 90px;
+    border-radius: 13px;
+  }
+}
+@media (max-width: 370px) {
+  .metrics[role='group'] button.metric span {
+    font-size: 13px;
+  }
+}
+
+/* Фильтр у родителя меняет привязку фиксированной нижней навигации. */
+@media (max-width: 760px) {
+  .bar:has(.app-nav) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: #fffaf0f5;
+  }
+}
+
+.bar .brand-word {
+  transform: translateY(3px);
+}

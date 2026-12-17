@@ -123,9 +123,6 @@ export default function AuthPage({ mode }: { mode: Mode }) {
         </Link>
       </header>
       <main className="wrap auth-layout">
-        <div className="auth-picture" aria-hidden="true">
-          <img src="/auth-cat.webp" alt="" width="1254" height="1254" fetchPriority="high" />
-        </div>
         <section className="panel auth-box">
           {done ? (
             <div className="stack" role="status">
