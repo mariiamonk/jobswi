@@ -5,7 +5,7 @@ import type { Vacancy, Favorite, Status } from '../api/types'
 import { messageOf, request } from '../api/client'
 import { useNotice, useWorkspace } from '../shared/hooks'
 import { useData } from '../shared/useData'
-import { date, salary, statuses, experience } from '../shared/format'
+import { platforms, date, salary, statuses, experience } from '../shared/format'
 import { Avatar, Confirm, Empty, Loading, Problem, SearchBox, SourceLink } from '../components/UI'
 import { demoFavorites, updateDemo } from '../features/feed/demo'
 
@@ -141,8 +141,9 @@ function Favorites({ initial, preview }: { initial?: Favorite[]; preview: boolea
                   <Avatar name={job.employer_name || job.name} />
                   <div className="favorite-summary">
                     <small>
-                      {[job.employer_name, job.area_name].filter(Boolean).join(' · ') ||
-                        'Компания не указана'}
+                      {[job.employer_name, job.area_name, job.source && platforms[job.source]]
+                        .filter(Boolean)
+                        .join(' · ') || 'Компания не указана'}
                     </small>
                     <h2>{job.name}</h2>
                   </div>
@@ -274,7 +275,11 @@ function Skipped({ before }: { before: string | null }) {
               <div className="favorite-main">
                 <Avatar name={job.employer_name || job.name} />
                 <div className="favorite-summary">
-                  <small>{[job.employer_name, job.area_name].filter(Boolean).join(' · ')}</small>
+                  <small>
+                    {[job.employer_name, job.area_name, job.source && platforms[job.source]]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
                   <h2>{job.name}</h2>
                   {job.description && (
                     <details>

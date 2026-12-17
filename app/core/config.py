@@ -12,6 +12,12 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 7
     refresh_token_cookie_secure: bool = False
 
+    trudvsem_record_offset: bool = False
+    trudvsem_enabled: bool = True
+    superjob_key: str = ""
+    provider_timeout: float = 4.0
+    trudvsem_timeout: float = 20.0
+
     hh_user_agent: str = "JobswiApp/1.0"
     hh_client_id: str
     hh_client_secret: str

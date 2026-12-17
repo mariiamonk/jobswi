@@ -105,3 +105,10 @@ def offline_vectors(monkeypatch):
     from app.services import semantic
     monkeypatch.setattr(semantic, 'model', lambda: None)
     monkeypatch.setattr(semantic, '_cache', semantic.OrderedDict())
+
+
+@pytest.fixture(autouse=True)
+def offline_providers(monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, 'trudvsem_enabled', False)
+    monkeypatch.setattr(settings, 'superjob_key', '')

@@ -66,7 +66,7 @@ def get_application_token() -> str:
                 headers={
                     "HH-User-Agent": settings.hh_user_agent,
                 },
-                timeout=30.0,
+                timeout=8.0,
             )
             check_limit(response)
             response.raise_for_status()
@@ -94,6 +94,22 @@ def get_application_token() -> str:
 
         _application_token = token
         return _application_token
+
+
+def auth_failure(response):
+    """Only invalidate a token rejected by the provider, never retry ordinary 403s."""
+    if response.status_code == 401:
+        return True
+    if response.status_code != 403:
+        return False
+    try:
+        errors = response.json().get("errors")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(errors, list) and any(
+        isinstance(e, dict) and e.get("type") == "oauth"
+        and e.get("value") in ("bad_authorization", "token_expired") for e in errors
+    )
 
 
 def search_vacancies(
@@ -137,11 +153,12 @@ def search_vacancies(
             return data
         except httpx.HTTPStatusError as exc:
             code = exc.response.status_code
-            if code == 401:
+            invalid_token = auth_failure(exc.response)
+            if invalid_token:
                 with _token_lock:
                     if token == _application_token:
                         _application_token = None
-            if attempt or (code != 401 and code < 500):
+            if attempt or (not invalid_token and code < 500):
                 raise HHServiceError(f"Ошибка поиска HeadHunter: HTTP {code}") from exc
         except httpx.RequestError as exc:
             if attempt:

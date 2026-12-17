@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react'
-import { date, webUrl, experience } from '../../shared/format'
+import { date, webUrl, experience, platforms } from '../../shared/format'
 import type { User } from '../../api/types'
 import type { Change, AdminJob, AdminUser, Audit } from './types'
 
@@ -10,6 +10,7 @@ const roles: Record<string, string> = {
   superadmin: 'Суперадминистратор',
 }
 const actions: Record<string, string> = {
+  training_export: 'Выгрузка данных для ранжирования',
   user_blocked: 'Блокировка пользователя',
   user_unblocked: 'Разблокировка пользователя',
   admin_promoted: 'Назначение администратора',
@@ -150,7 +151,7 @@ export function Vacancies({
             <>
               <b>{job.name}</b>
               <small>
-                ID {job.external_id} · {job.source}
+                ID {job.external_id} · {platforms[job.source] || job.source}
               </small>
               {webUrl(job.url) && (
                 <a
@@ -173,12 +174,11 @@ export function Vacancies({
             </span>,
             date(job.fetched_at, true),
             <div key="actions" className="row-actions">
-              <button
-                disabled={pending !== null || job.source !== 'hh'}
-                onClick={() => check(job.id)}
-              >
-                {pending === job.id ? 'Проверяем…' : 'Проверить'}
-              </button>
+              {platforms[job.source] && (
+                <button disabled={pending !== null} onClick={() => check(job.id)}>
+                  {pending === job.id ? 'Проверяем…' : 'Проверить'}
+                </button>
+              )}
               <button
                 disabled={pending !== null}
                 className={job.is_hidden ? '' : 'danger-text'}

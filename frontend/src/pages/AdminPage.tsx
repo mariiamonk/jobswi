@@ -1,3 +1,5 @@
+import Analytics from '../features/admin/Analytics'
+import { platforms } from '../shared/format'
 import { useState, type FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, RotateCw } from 'lucide-react'
 import { request, messageOf } from '../api/client'
@@ -26,49 +28,6 @@ const states = {
   closed: 'Закрытые',
   unknown: 'Не проверены',
   hidden: 'Скрытые',
-}
-
-function RankingStats() {
-  const { data, error, reload } = useData<Record<string, number>>('/admin/ranking')
-  if (error) return <Problem text={error} retry={reload} />
-  if (!data) return <Loading>Загружаем статистику ленты…</Loading>
-  const percent = (n: number) =>
-    data.shown ? Math.round((1000 * n) / data.shown) / 10 + ' %' : '—'
-  return (
-    <details className="panel" style={{ padding: '1rem', marginBlock: '1rem' }}>
-      <summary style={{ cursor: 'pointer', fontWeight: 700 }}>
-        Лента за 7 дней · {data.shown} показов
-      </summary>
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))',
-          gap: '1rem',
-          marginBlock: '1rem',
-        }}
-      >
-        {Object.entries({
-          users: 'Пользователи',
-          details: 'Открыли описание',
-          clicks: 'К источнику',
-          saved: 'Сохранили',
-          skipped: 'Пропустили',
-        }).map(([k, label]) => (
-          <div key={k}>
-            {label}
-            <br />
-            <b>{data[k]}</b> {k !== 'users' && <small>· {percent(data[k])}</small>}
-          </div>
-        ))}
-      </div>
-      <small>
-        Доли рассчитаны от показов. Одна карточка может участвовать в нескольких действиях.
-      </small>
-      <button type="button" className="text-link" onClick={reload}>
-        Обновить показатели
-      </button>
-    </details>
-  )
 }
 
 function Dashboard({ stats: s }: { stats: Stats }) {
@@ -110,7 +69,7 @@ function Dashboard({ stats: s }: { stats: Stats }) {
   )
 }
 
-type Filter = { q: string; page: number; status: string }
+type Filter = { q: string; page: number; status: string; source?: string }
 const first: Filter = { q: '', page: 1, status: 'all' }
 
 export default function AdminPage() {
@@ -125,10 +84,12 @@ export default function AdminPage() {
   const [query, setQuery] = useState('')
   const [confirmation, ask] = useState<Change>()
   const [pending, setPending] = useState<number | null>(null)
+  const [revision, setRevision] = useState(0)
   const filter = filters[tab]
   const params = new URLSearchParams({ page: String(filter.page), per_page: '20' })
   if (filter.q) params.set('q', filter.q)
   if (tab === 'vacancies') params.set('status', filter.status)
+  if (tab === 'vacancies' && filter.source) params.set('source', filter.source)
   const dashboard = useData<Stats>('/admin/dashboard')
   const list = useData<Page<AdminUser> | Page<AdminJob> | Page<Audit>>(
     '/admin/' + tab + '?' + params,
@@ -143,6 +104,7 @@ export default function AdminPage() {
     update({ q: query.trim(), page: 1 })
   }
   function refresh() {
+    setRevision((v) => v + 1)
     dashboard.reload()
     list.reload()
   }
@@ -190,7 +152,7 @@ export default function AdminPage() {
       ) : (
         <Loading>Загружаем статистику…</Loading>
       )}
-      <RankingStats />
+      <Analytics revision={revision} canExport={user?.role === 'superadmin'} />
       <section className="panel control">
         <nav className="tabs" aria-label="Разделы управления">
           {(Object.keys(tabs) as Section[]).map((id) => (
@@ -207,32 +169,50 @@ export default function AdminPage() {
             </button>
           ))}
         </nav>
-        {tab !== 'audit-logs' && (
-          <form className="list-tools" onSubmit={search}>
-            <SearchBox
-              value={query}
-              onChange={setQuery}
-              label={tab === 'users' ? 'Имя или почта' : 'Вакансия, компания, город или ID'}
-              maxLength={tab === 'users' ? 120 : 160}
-            />
-            {tab === 'vacancies' && (
-              <select
-                value={filter.status}
-                aria-label="Состояние вакансии"
-                onChange={(e) => update({ q: query.trim(), page: 1, status: e.target.value })}
-              >
-                {Object.entries(states).map(([id, title]) => (
-                  <option key={id} value={id}>
-                    {title}
-                  </option>
-                ))}
-              </select>
-            )}
-            <button className="btn dark" type="submit">
-              Найти
-            </button>
-          </form>
-        )}
+        <form className="list-tools" onSubmit={search}>
+          <SearchBox
+            value={query}
+            onChange={setQuery}
+            label={
+              tab === 'audit-logs'
+                ? 'Почта администратора, объект или код действия'
+                : tab === 'users'
+                  ? 'Имя или почта'
+                  : 'Вакансия, компания, город или ID'
+            }
+            maxLength={tab === 'users' ? 120 : 160}
+          />
+          {tab === 'vacancies' && (
+            <select
+              value={filter.status}
+              aria-label="Состояние вакансии"
+              onChange={(e) => update({ q: query.trim(), page: 1, status: e.target.value })}
+            >
+              {Object.entries(states).map(([id, title]) => (
+                <option key={id} value={id}>
+                  {title}
+                </option>
+              ))}
+            </select>
+          )}
+          {tab === 'vacancies' && (
+            <select
+              aria-label="Источник вакансий"
+              value={filter.source || ''}
+              onChange={(e) => update({ source: e.target.value, page: 1 })}
+            >
+              <option value="">Все площадки</option>
+              {Object.entries(platforms).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
+          <button className="btn dark" type="submit">
+            Найти
+          </button>
+        </form>
         {tab === 'audit-logs' && <p className="log-caption">Журнал действий администраторов</p>}
         {list.error ? (
           <Problem text={list.error} retry={list.reload} />

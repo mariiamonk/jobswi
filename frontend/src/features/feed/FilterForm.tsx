@@ -4,13 +4,16 @@ import type { Preference } from '../../api/types'
 import { ErrorLine } from '../../components/UI'
 
 export type ProfileChoice = Pick<Preference, 'id' | 'name' | 'position'>
+import { useData } from '../../shared/useData'
 type Props = {
+  preview?: boolean
   profiles: ProfileChoice[]
   current: Filters
   onApply: (filters: Filters) => void
   busy: boolean
 }
-export default function FilterForm({ profiles, current, onApply, busy }: Props) {
+export default function FilterForm({ preview, profiles, current, onApply, busy }: Props) {
+  const { data: sources } = useData<Record<string, string>>(preview ? null : '/vacancies/sources')
   const [error, setError] = useState('')
   const [draft, setDraft] = useState(current)
   function submit(e: FormEvent) {
@@ -36,6 +39,23 @@ export default function FilterForm({ profiles, current, onApply, busy }: Props) 
           ))}
         </select>
       </label>
+      {sources && Object.keys(sources).length > 1 && (
+        <label>
+          Источник
+          <select
+            value={draft.source || 'all'}
+            disabled={busy}
+            onChange={(e) => setDraft({ ...draft, source: e.target.value })}
+          >
+            <option value="all">Все площадки</option>
+            {Object.entries(sources).map(([id, title]) => (
+              <option key={id} value={id}>
+                {title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <fieldset>
         <legend>Зарплата в месяц, ₽</legend>
         <div className="salary-range">

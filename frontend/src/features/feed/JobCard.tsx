@@ -1,3 +1,4 @@
+import { platforms } from '../../shared/format'
 import { request } from '../../api/client'
 import { useData } from '../../shared/useData'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
@@ -72,10 +73,14 @@ function JobFacts({ card, full = false }: { card: Card; full?: boolean }) {
           <Avatar name={employer} />
           <div>
             <b>{employer}</b>
-            {card.area_name && (
+            {(card.area_name || card.source) && (
               <small>
                 <MapPin />
-                <span>{card.area_name}</span>
+                <span>
+                  {[card.area_name, card.source && platforms[card.source]]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
               </small>
             )}
           </div>
@@ -200,7 +205,7 @@ function Details({ card, preview }: { card: Card; preview: boolean }) {
     <>
       <JobFacts card={data?.skills.length ? { ...card, key_skills: data.skills } : card} full />
       {data?.archived && <strong>Вакансия в архиве</strong>}
-      {card.address && card.address !== card.area_name && (
+      {card.address && card.address !== (card.area_name || card.source) && (
         <p style={{ overflowWrap: 'anywhere' }}>{card.address}</p>
       )}
       {card.skill_info && (

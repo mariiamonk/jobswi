@@ -1,4 +1,8 @@
-from app.services import semantic
+from app.services import semantic, providers
+from app.db.models import FeedRun
+from sqlalchemy import tuple_
+from concurrent.futures import wait
+from app.services.job_titles import normalize
 import time
 import uuid
 from app.db.models import JobContent
@@ -154,6 +158,7 @@ def build_feed(
     per_page: int,
     pages_per_batch: int = 1,
     radius_m: int = 1500,
+    source: str = "all",
 ) -> dict:
     started = time.monotonic()
     terms = get_title_terms(preference)
@@ -175,54 +180,102 @@ def build_feed(
     cursor = page
     warning = None
     more = False
-    for _ in range(pages_per_batch):
-        try:
-            result = search_vacancies(text=query, area=area, page=cursor,
-                                      per_page=per_page, experience=allowed)
-        except HHServiceError as exc:
-            if cursor == page:
-                raise
-            warning = str(exc)
-            break
-        cursor += 1
-        for item in result.get('items', []):
+    sources = [k for k,on in providers.active().items() if on and source in ("all",k)]
+    counts = {k: Counter() for k in sources}
+    reasons = {k: Counter() for k in sources}
+    errors = {}
+    batch_page = page // pages_per_batch
+    jobs = providers.launch(sources,preference,batch_page,per_page)
+    hh_failure = None
+
+    def ingest(provider, rows):
+        nonlocal scanned
+        for item in rows:
             scanned += 1
+            counts[provider]['scanned'] += 1
             if not isinstance(item, dict) or not all(item.get(k) for k in ('id', 'name', 'alternate_url')):
-                excluded['missing_fields'] += 1
+                why = 'missing_fields'
             elif item.get('archived'):
-                excluded['archived'] += 1
+                why = 'archived'
             elif not salary_matches(get_salary(item), minimum, maximum):
-                excluded['salary'] += 1
+                why = 'salary'
             elif not neural and not title_matches(item['name'], terms):
-                excluded['title'] += 1
+                why = 'title'
             elif allowed and (item.get('experience') or {}).get('id') not in allowed:
-                excluded['experience'] += 1
-            elif str(item['id']) in candidates:
-                excluded['duplicate'] += 1
+                why = 'experience'
+            elif (provider,str(item['id'])) in candidates:
+                why = 'duplicate'
             else:
-                candidates[str(item['id'])] = item
-        more = cursor < result.get('pages', 0)
-        if not more:
-            break
+                candidates[provider,str(item['id'])] = item
+                continue
+            reasons[provider][why] += 1
+
+    if 'hh' in sources:
+        for _ in range(pages_per_batch):
+            try:
+                result = search_vacancies(text=query, area=area, page=cursor,
+                                          per_page=per_page, experience=allowed)
+            except HHServiceError as exc:
+                errors['hh'] = 'rate_limit' if exc.retry_after else 'unavailable'
+                hh_failure = exc
+                break
+            cursor += 1
+            ingest('hh',result.get('items',[]))
+            more = cursor < result.get('pages', 0)
+            if not more:
+                break
+    futures = [f for f in jobs.values() if f]
+    if futures:
+        # A slow request can populate the cache after a mixed feed is returned.
+        budget = max(providers.timeout_for(src) for src, f in jobs.items() if f)
+        if candidates and 'hh' in sources:
+            budget = min(budget, providers.timeout_for('superjob'))
+        wait(futures, timeout=budget+.5)
+    for provider, future in jobs.items():
+        if not future or not future.done():
+            errors[provider] = 'city_missing' if future is None else 'busy' if future is False else 'pending'
+            continue
+        try:
+            result = future.result()
+        except Exception as exc:
+            # Do not log request URLs, headers or query contents.
+            logging.getLogger('uvicorn.error').warning('provider %s: %s',provider,type(exc).__name__)
+            errors[provider] = 'unexpected'
+            continue
+        if 'error' in result:
+            errors[provider] = result['error']
+            continue
+        reasons[provider].update(result['excluded'])
+        filtered = sum(result['excluded'].values())
+        scanned += filtered
+        counts[provider]['scanned'] += filtered
+        ingest(provider,result['items'])
+        more |= result['more'] or batch_page+1 < providers.term_count(preference)
+    failed = len(errors)==len(sources) and cursor==page
+    unavailable = [providers.NAMES[k] for k,v in errors.items() if v != 'pending']
+    if unavailable:
+        warning = 'Не удалось загрузить часть вакансий (' + ', '.join(unavailable) + ').'
+    elif 'pending' in errors.values():
+        warning = 'Часть площадок ещё отвечает. Чтобы увидеть их вакансии, повтори поиск чуть позже.'
+    if jobs:
+        cursor = page + pages_per_batch
 
     fetched = time.monotonic()
-    items_to_save = []
-    for item in candidates.values():
-        snippet = item.get('snippet') or {}
-        description = clean_text(item.get('description') or snippet.get('responsibility') or snippet.get('requirement'))
-        items_to_save.append({**item, 'salary': get_salary(item), 'description': description})
-
-    if items_to_save:
-        save_vacancies(db, items_to_save)
-        vacancies = db.scalars(select(Vacancy).where(
-            Vacancy.source == 'hh',
-            Vacancy.external_id.in_(list(candidates)),
-            Vacancy.is_hidden.is_(False),
-        )).all()
-    else:
-        vacancies = []
-
-    saved = {vacancy.external_id: vacancy for vacancy in vacancies}
+    for provider in sources:
+        items_to_save = []
+        for (src,_),item in candidates.items():
+            if src != provider:
+                continue
+            snippet = item.get('snippet') or {}
+            description = item.get('description') or snippet.get('responsibility') or snippet.get('requirement')
+            items_to_save.append({**item,'salary':get_salary(item),
+                                  'description':clean_text(description) if src=='hh' else description})
+        if items_to_save:
+            save_vacancies(db,items_to_save,source=provider)
+    vacancies = db.scalars(select(Vacancy).where(
+        tuple_(Vacancy.source,Vacancy.external_id).in_(list(candidates)),
+        Vacancy.is_hidden.is_(False))).all() if candidates else []
+    saved = {(v.source,v.external_id):v for v in vacancies}
     seen_ids = set(db.scalars(select(UserVacancy.vacancy_id).where(
         UserVacancy.user_id == preference.user_id,
         UserVacancy.vacancy_id.in_([vacancy.id for vacancy in vacancies]),
@@ -231,6 +284,9 @@ def build_feed(
     full = {row.vacancy_id: row.payload for row in db.scalars(select(JobContent).where(
         JobContent.vacancy_id.in_([v.id for v in vacancies]), JobContent.fetched > time.time()-recommend.TTL
     ))} if vacancies else {}
+    for v in vacancies:
+        if v.source!='hh' and v.description:
+            full[v.id] = dict(description=v.description,skills=[],archived=False)
     docs = {}
     for key, row in candidates.items():
         local = saved.get(key)
@@ -243,23 +299,24 @@ def build_feed(
     cards = []
     wanted = get_ids(preference.metro_stations)
     catalogs = {}
-    for external_id, item in candidates.items():
-        vacancy = saved.get(external_id)
+    for key, item in candidates.items():
+        provider,external_id = key
+        vacancy = saved.get(key)
         if vacancy is None:
-            excluded['hidden'] += 1
+            reasons[provider]['hidden'] += 1
             continue
         if vacancy.id in seen_ids:
-            excluded['seen'] += 1
+            reasons[provider]['seen'] += 1
             continue
-        similarity = comparisons[external_id]
+        similarity = comparisons[key]
         direct = title_matches(item['name'], terms)
         if not direct and not (similarity['role'] is not None and
                                (similarity['role'] >= .65 or
                                 (similarity['role'] >= .42 and similarity['affinity'] >= .55))):
-            excluded['title'] += 1
+            reasons[provider]['title'] += 1
             continue
         if similarity['reject']:
-            excluded['context'] += 1
+            reasons[provider]['context'] += 1
             continue
         address = item.get('address') or {}
         city = str(area or (item.get('area') or {}).get('id') or '')
@@ -270,7 +327,7 @@ def build_feed(
             str(address[k]) for k in ('city', 'street', 'building') if address.get(k))
         detail = full.get(vacancy.id)
         if detail and detail['archived']:
-            excluded['archived'] += 1
+            reasons[provider]['archived'] += 1
             continue
         score, matched, features, summary = calculate_match(
             item, preference, minimum, maximum, location['factor'], detail=detail, snapshot=True)
@@ -279,7 +336,7 @@ def build_feed(
         snippet = item.get('snippet') or {}
         cards.append({
             'id': vacancy.id,
-            'external_id': external_id,
+            'external_id': external_id, 'source': provider,
             'name': vacancy.name,
             'url': vacancy.url,
             'employer_name': vacancy.employer_name,
@@ -305,12 +362,32 @@ def build_feed(
         })
 
     cards.sort(key=lambda card: card['match_score'] or 0, reverse=True)
+    unique, signatures = [], {}
+    for card in cards:
+        provider = card['source']
+        sig = tuple(normalize(card[k] or '') for k in ('name','employer_name','area_name','address'))
+        if all(sig) and sig in signatures and signatures[sig]!=provider:
+            reasons[provider]['cross_duplicate']+=1
+            continue
+        signatures[sig]=provider
+        unique.append(card)
+        counts[provider]['returned']+=1
+    cards = unique
     for i, card in enumerate(cards):
         features = card.pop('_features')
         card['refine'] = i < 6 and not features['full'] and bool(preference.skills or preference.focus or neural)
         card['ticket'] = recommend.receipt(preference.user_id, preference.id, card['id'],
                                             batch_id, features, card['refine'])
     mode = next(iter(comparisons.values()))['mode'] if comparisons else ('minilm' if neural else 'lexical')
+    elapsed = round((time.monotonic()-started)*1000)
+    for provider in sources:
+        excluded.update(reasons[provider])
+        db.add(FeedRun(created=int(time.time()),source=provider,scanned=counts[provider]['scanned'],
+                       returned=counts[provider]['returned'],error=errors.get(provider),
+                       elapsed_ms=elapsed,excluded=dict(reasons[provider])))
+    db.commit()
+    if failed:
+        raise hh_failure or HHServiceError("Не удалось получить вакансии. Попробуй позже.")
     stats = dict(search_mode=mode, scanned=scanned, returned=len(cards), pages=cursor-page, excluded=dict(excluded))
     stats['ms'] = dict(model=round((ready-started)*1000), search=round((fetched-ready)*1000),
                        vectors=round((encoded-before_encoding)*1000),
