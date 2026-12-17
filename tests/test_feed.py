@@ -82,7 +82,7 @@ def test_feed_filters_title_and_experience(client, verification_emails, monkeypa
 
     def fake_search(text, area, page, per_page, experience=None):
         assert area == 1
-        assert experience == ('noExperience', 'between1And3')
+        assert experience == ('noExperience',)
         assert text == 'NAME:("ML" OR "Machine Learning" OR "Машинное обучение" OR "DS" OR "Data Scientist" OR "Data Science" OR "Специалист по данным")'
         return {'pages': 1, 'items': [
             vacancy('201', 'Junior Data Scientist', 'noExperience'),
@@ -91,6 +91,7 @@ def test_feed_filters_title_and_experience(client, verification_emails, monkeypa
             vacancy('204', 'HTML-разработчик', 'noExperience'),
             vacancy('205', 'Стажёр Machine Learning', 'noExperience'),
             vacancy('206', 'ML Engineer', None),
+            vacancy('207', 'ML Engineer', 'between1And3'),
         ]}
 
     monkeypatch.setattr(feed_service, 'search_vacancies', fake_search)

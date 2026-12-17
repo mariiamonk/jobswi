@@ -24,10 +24,15 @@ def model():
         LOG.warning('JobSwi lexical mode: local embedding model missing')
         return None
     try:
+        import torch
+        raw = os.getenv('JOBSWI_THREADS', '2')
+        threads = int(raw) if raw.isdigit() and len(raw) <= 3 else 2
+        torch.set_num_threads(max(1, min(threads, os.cpu_count() or 2)))
+        os.environ.setdefault('TOKENIZERS_PARALLELISM', 'false')
         from sentence_transformers import SentenceTransformer
         encoder = SentenceTransformer(str(PATH), device='cpu', local_files_only=True,
                                       trust_remote_code=False)
-        LOG.info('JobSwi semantic mode: %s', MODEL_ID)
+        LOG.info('JobSwi semantic mode: %s, CPU threads=%s', MODEL_ID, torch.get_num_threads())
         return encoder
     except Exception as exc:
         LOG.warning('Embedding model unavailable (%s)', type(exc).__name__)
@@ -141,7 +146,7 @@ def compare(pref, docs):
 def apply(features, info):
     base = features['score']
     relevance = info['relevance']
-    features.update(version='hybrid-3', semantic=info, base=base)
+    features.update(version='hybrid-3.1', semantic=info, base=base)
     if relevance is not None:
         features['score'] = round(100*relevance if base is None else .55*base + 45*relevance)
     return features['score']

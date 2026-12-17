@@ -16,7 +16,7 @@ export const experience: Record<string, string> = {
   moreThan6: 'Более 6 лет',
 }
 export const formats: Record<string, string> = {
-  ON_SITE: 'В офисе',
+  ON_SITE: 'На месте работодателя',
   REMOTE: 'Удалённо',
   HYBRID: 'Гибрид',
 }

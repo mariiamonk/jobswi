@@ -155,6 +155,7 @@ def build_feed(
     pages_per_batch: int = 1,
     radius_m: int = 1500,
 ) -> dict:
+    started = time.monotonic()
     terms = get_title_terms(preference)
     query = build_title_query(terms)
     if not query:
@@ -162,6 +163,7 @@ def build_feed(
 
     # Broaden the provider query using only the supplied skills, never the private focus text.
     neural = semantic.model() is not None
+    ready = time.monotonic()
     skills = [semantic.normalize(t)[:50] for t in (preference.skills or []) if semantic.normalize(t)]
     if neural and preference.focus and len(skills) >= 2:
         query = '(' + query + ') OR ("' + '" AND "'.join(skills[:2]) + '")'
@@ -203,6 +205,7 @@ def build_feed(
         if not more:
             break
 
+    fetched = time.monotonic()
     items_to_save = []
     for item in candidates.values():
         snippet = item.get('snippet') or {}
@@ -234,7 +237,9 @@ def build_feed(
         if local and local.id not in seen_ids:
             detail = full.get(local.id)
             docs[key] = (row['name'], semantic.document(row, detail), bool(detail))
+    before_encoding = time.monotonic()
     comparisons = semantic.compare(preference, docs)
+    encoded = time.monotonic()
     cards = []
     wanted = get_ids(preference.metro_stations)
     catalogs = {}
@@ -307,6 +312,9 @@ def build_feed(
                                             batch_id, features, card['refine'])
     mode = next(iter(comparisons.values()))['mode'] if comparisons else ('minilm' if neural else 'lexical')
     stats = dict(search_mode=mode, scanned=scanned, returned=len(cards), pages=cursor-page, excluded=dict(excluded))
+    stats['ms'] = dict(model=round((ready-started)*1000), search=round((fetched-ready)*1000),
+                       vectors=round((encoded-before_encoding)*1000),
+                       total=round((time.monotonic()-started)*1000))
     logging.getLogger('uvicorn.error').info('feed %s partial=%s', stats, bool(warning))
     return {
         'items': cards,

@@ -28,7 +28,15 @@ def test_adjacent_feed(client, verification_emails, monkeypatch):
                         params={'preference_id':profile['id']}).json()
     cards = result['items']
     assert [c['external_id'] for c in cards] == ['2','1','3']
-    assert [c['match_score'] for c in cards] == [100,74,53]
+    assert [c['match_score'] for c in cards] == [100,74,36]
     assert 'experience' not in cards[1]['matched_criteria']
     assert cards[0]['address'] == 'Адрес'
     assert 'lat' not in cards[0]['metro_stations'][0]
+
+
+def test_first_job_is_strict():
+    assert ranking.levels('noExperience') == ('noExperience',)
+    assert ranking.experience_score('noExperience','between1And3') == 0
+    assert ranking.experience_score('between1And3','between3And6') == .25
+    assert ranking.experience_score('between3And6','moreThan6') == .25
+    assert ranking.experience_score('between3And6','between1And3') == .7

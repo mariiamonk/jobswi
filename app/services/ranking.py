@@ -7,6 +7,9 @@ LEVELS = ('noExperience', 'between1And3', 'between3And6', 'moreThan6')
 def levels(target):
     if not target:
         return None
+    # First-job seekers should never have to skip higher levels.
+    if target == 'noExperience':
+        return (target,)
     if target not in LEVELS:
         return (target,)
     i = LEVELS.index(target)
@@ -20,7 +23,7 @@ def experience_score(target, actual):
         return 1.0
     if actual not in levels(target):
         return 0.0
-    return 0.7 if LEVELS.index(actual) < LEVELS.index(target) else 0.45
+    return 0.7 if LEVELS.index(actual) < LEVELS.index(target) else 0.25
 
 
 def title_score(name, preference):
