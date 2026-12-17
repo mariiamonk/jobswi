@@ -1,3 +1,4 @@
+import { useData } from '../../shared/useData'
 import { useRef, useState, type PointerEvent } from 'react'
 import {
   MapPin,
@@ -52,7 +53,10 @@ export function Matches({ card }: { card: Card }) {
 }
 
 function JobFacts({ card, full = false }: { card: Card; full?: boolean }) {
-  const stationNames = [...new Set(card.metro_stations.map((s) => s.station_name).filter(Boolean))]
+  const closest = card.location?.nearby[0]
+  const stationNames = closest
+    ? [closest.name + ' · ' + closest.distance_m + ' м по прямой']
+    : [...new Set(card.metro_stations.map((s) => s.station_name).filter(Boolean))]
   const employer = card.employer_name || 'Компания не указана'
   const payNote = [
     card.salary_mode && (periods[card.salary_mode] || card.salary_mode),
@@ -180,8 +184,80 @@ function JobText({ card, full = false }: { card: Card; full?: boolean }) {
   )
 }
 
-type Props = { card: Card; decide: (choice: Decision) => void; saving: boolean }
-export default function JobCard({ card, decide, saving }: Props) {
+function Details({ card, preview }: { card: Card; preview: boolean }) {
+  const { data, error, loading, reload } = useData<{
+    description: string
+    skills: string[]
+    archived: boolean
+  }>(preview ? null : '/vacancies/' + card.id + '/details')
+  const loc = card.location
+  return (
+    <>
+      <JobFacts card={data?.skills.length ? { ...card, key_skills: data.skills } : card} full />
+      {data?.archived && <strong>Вакансия в архиве</strong>}
+      {loc && (
+        <section style={{ overflowWrap: 'anywhere' }}>
+          {loc.address && <h3>{loc.address}</h3>}
+          {loc.coordinates && (
+            <small>
+              {loc.coordinates.lat.toFixed(5)}, {loc.coordinates.lng.toFixed(5)}
+            </small>
+          )}
+          {!!loc.selected.length && (
+            <>
+              <h3>Твои станции · по прямой</h3>
+              {loc.selected.map((s) => (
+                <p key={s.id}>
+                  {s.name} · {s.distance_m} м {s.within ? '✓' : '(вне радиуса)'}
+                </p>
+              ))}
+            </>
+          )}
+          {!!loc.nearby.length && (
+            <>
+              <h3>Ближайшие в радиусе {loc.radius_m} м</h3>
+              {loc.nearby.slice(0, 5).map((s) => (
+                <p key={s.id}>
+                  {s.name} · {s.distance_m} м <small>{s.line}</small>
+                </p>
+              ))}
+              <small>Расстояния по прямой. Пеший путь может быть длиннее.</small>
+            </>
+          )}
+          {!loc.coordinates && <small>Нет координат офиса. Расстояние неизвестно.</small>}
+          {loc.coordinates && !loc.nearby.length && (
+            <small>Нет данных о станциях в выбранном радиусе.</small>
+          )}
+        </section>
+      )}
+      {loading ? (
+        <p role="status">Загружаем полное описание…</p>
+      ) : data?.description ? (
+        <section style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.55 }}>
+          <h3>Полное описание</h3>
+          {data.description}
+        </section>
+      ) : (
+        <>
+          {!preview && (
+            <p>
+              {error || 'Источник не передал полное описание.'} Ниже показан фрагмент.{' '}
+              {error && (
+                <button type="button" className="text-link" onClick={reload}>
+                  Повторить
+                </button>
+              )}
+            </p>
+          )}
+          <JobText card={card} full />
+        </>
+      )}
+      <Matches card={card} />
+    </>
+  )
+}
+type Props = { preview: boolean; card: Card; decide: (choice: Decision) => void; saving: boolean }
+export default function JobCard({ card, decide, saving, preview }: Props) {
   const start = useRef<{ x: number; y: number; id: number } | null>(null)
   const [delta, setDelta] = useState(0)
   const [expanded, setExpanded] = useState(false)
@@ -253,9 +329,7 @@ export default function JobCard({ card, decide, saving }: Props) {
       {expanded && (
         <Modal wide title="Вакансия" onClose={() => setExpanded(false)}>
           <div className="job-detail modal-content">
-            <JobFacts card={card} full />
-            <Matches card={card} />
-            <JobText card={card} full />
+            <Details card={card} preview={preview} />
           </div>
           <div className="modal-foot job-links">
             <button className="btn dark" type="button" onClick={() => setExpanded(false)}>

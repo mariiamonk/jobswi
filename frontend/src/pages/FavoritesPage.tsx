@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Trash2 } from 'lucide-react'
-import type { Favorite, Status } from '../api/types'
+import type { Vacancy, Favorite, Status } from '../api/types'
 import { messageOf, request } from '../api/client'
 import { useNotice, useWorkspace } from '../shared/hooks'
 import { useData } from '../shared/useData'
@@ -22,6 +22,13 @@ const options = Object.entries(statuses).map(([id, title]) => (
 ))
 export default function FavoritesPage() {
   const { preview } = useWorkspace()
+  const [params] = useSearchParams()
+  if (!preview && params.get('view') === 'skipped')
+    return <Skipped key={params.get('before')} before={params.get('before')} />
+  return <Saved preview={preview} />
+}
+
+function Saved({ preview }: { preview: boolean }) {
   const { data, error, loading, reload } = useData<{ items: Favorite[] }>(
     preview ? null : '/vacancies/favorites',
   )
@@ -71,6 +78,11 @@ function Favorites({ initial, preview }: { initial?: Favorite[]; preview: boolea
       <div className="page-head">
         <div>
           <h1>Избранное</h1>
+          {!preview && (
+            <Link className="btn dark" to="?view=skipped">
+              Пропущенные
+            </Link>
+          )}
           {!!jobs.length && (
             <p>
               {preview
@@ -203,6 +215,98 @@ function Favorites({ initial, preview }: { initial?: Favorite[]; preview: boolea
             Вакансия «{remove.name}» исчезнет из списка и останется отмеченной как просмотренная.
           </p>
         </Confirm>
+      )}
+    </>
+  )
+}
+
+function Skipped({ before }: { before: string | null }) {
+  const params = new URLSearchParams({ decision: 'skipped' })
+  if (before) params.set('before', before)
+  const { data, loading, error, reload } = useData<{
+    items: (Vacancy & { description?: string; is_open: boolean | null })[]
+    next_before: number | null
+  }>('/vacancies/favorites?' + params)
+  const [pending, setPending] = useState(false)
+  const [saved, setSaved] = useState<number[]>([])
+  const notify = useNotice()
+  async function save(id: number) {
+    if (pending) return
+    setPending(true)
+    try {
+      await request('/vacancies/' + id + '/decision', {
+        method: 'PUT',
+        body: { decision: 'saved' },
+      })
+      setSaved((prev) => [...prev, id])
+      notify('Добавлено в избранное')
+    } catch (err) {
+      notify(messageOf(err), true)
+    } finally {
+      setPending(false)
+    }
+  }
+  const jobs = data?.items.filter((j) => !saved.includes(j.id)) ?? []
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Пропущенные</h1>
+          <Link className="btn dark" to="/favorites">
+            К избранному
+          </Link>
+          {before && (
+            <Link className="btn" to="?view=skipped">
+              К началу
+            </Link>
+          )}
+        </div>
+      </div>
+      {loading ? (
+        <Loading>Загружаем вакансии…</Loading>
+      ) : error ? (
+        <Problem text={error} retry={reload} />
+      ) : (
+        <div className="stack favorite-list">
+          {!jobs.length && <p>На этой странице больше нет пропущенных вакансий.</p>}
+          {jobs.map((job) => (
+            <article className="panel favorite" key={job.id}>
+              <div className="favorite-main">
+                <Avatar name={job.employer_name || job.name} />
+                <div className="favorite-summary">
+                  <small>{[job.employer_name, job.area_name].filter(Boolean).join(' · ')}</small>
+                  <h2>{job.name}</h2>
+                  {job.description && (
+                    <details>
+                      <summary>Описание</summary>
+                      <p style={{ overflowWrap: 'anywhere' }}>{job.description}</p>
+                    </details>
+                  )}
+                </div>
+                <div className="favorite-more">
+                  <strong>{salary(job)}</strong>
+                </div>
+              </div>
+              <div className="favorite-tools">
+                {job.is_open === false ? (
+                  <span className="badge red">Вакансия закрыта</span>
+                ) : (
+                  <>
+                    <button className="btn primary" disabled={pending} onClick={() => save(job.id)}>
+                      Сохранить
+                    </button>
+                    <SourceLink url={job.url} />
+                  </>
+                )}
+              </div>
+            </article>
+          ))}
+          {data?.next_before && (
+            <Link className="btn dark" to={'?view=skipped&before=' + data.next_before}>
+              Следующие вакансии
+            </Link>
+          )}
+        </div>
       )}
     </>
   )

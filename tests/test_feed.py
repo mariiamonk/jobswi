@@ -15,7 +15,7 @@ def test_feed_ranking_salary_and_decisions(client, verification_emails, monkeypa
 
     def fake_search(text, area, page, per_page, experience=None):
         assert area == 1
-        assert text == 'NAME:("Python Developer")'
+        assert text.startswith('NAME:("Python Developer" OR ') and '"Разработчик Python"' in text
         assert experience is None
         return {'pages': 1, 'items': [
             {'id': '101', 'name': 'Python Developer', 'alternate_url': 'https://hh.ru/vacancy/101',
@@ -83,7 +83,7 @@ def test_feed_filters_title_and_experience(client, verification_emails, monkeypa
     def fake_search(text, area, page, per_page, experience=None):
         assert area == 1
         assert experience == 'noExperience'
-        assert text == 'NAME:("ML" OR "Machine Learning" OR "Машинное обучение" OR "DS" OR "Data Scientist" OR "Data Science")'
+        assert text == 'NAME:("ML" OR "Machine Learning" OR "Машинное обучение" OR "DS" OR "Data Scientist" OR "Data Science" OR "Специалист по данным")'
         return {'pages': 1, 'items': [
             vacancy('201', 'Junior Data Scientist', 'noExperience'),
             vacancy('202', 'Senior ML Engineer', 'moreThan6'),

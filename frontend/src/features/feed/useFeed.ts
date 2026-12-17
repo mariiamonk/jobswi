@@ -4,7 +4,7 @@ import type { Card, Feed, Decision } from '../../api/types'
 import { useNotice } from '../../shared/hooks'
 import { demoFeed, updateDemo } from './demo'
 
-export type Filters = { profile: string; min: string; max: string }
+export type Filters = { profile: string; min: string; max: string; radius: number }
 type Batch = { items: Card[]; more: boolean; next: number; error?: string }
 
 export function useFeed(filters: Filters, preview: boolean) {
@@ -24,32 +24,28 @@ export function useFeed(filters: Filters, preview: boolean) {
         setBatch({ items: demoFeed(min, max), more: false, next: 0 })
         return
       }
-      let page = offset.page
+      const page = offset.page
       try {
-        // HH может вернуть страницу, целиком отсеянную сервером. Ограничиваем серию запросов.
-        for (let i = 0; i < 3; i++) {
-          const params = new URLSearchParams({
-            preference_id: profile,
-            page: String(page),
-            per_page: '20',
-          })
-          if (min) params.set('salary_min', min)
-          if (max) params.set('salary_max', max)
-          const data = await request<Feed>('/vacancies/feed?' + params, { signal })
-          if (signal.aborted) return
-          page++
-          if (data.items.length || !data.has_more || i === 2) {
-            setBatch({ items: data.items, more: data.has_more, next: page })
-            return
-          }
-        }
+        const params = new URLSearchParams({
+          preference_id: profile,
+          page: String(page),
+          per_page: '20',
+          radius_m: String(filters.radius),
+          pages_per_batch: '3',
+        })
+        if (min) params.set('salary_min', min)
+        if (max) params.set('salary_max', max)
+        const data = await request<Feed>('/vacancies/feed?' + params, { signal })
+        if (signal.aborted) return
+        if (data.warning) notify(data.warning, true)
+        setBatch({ items: data.items, more: data.has_more, next: data.next_page ?? page + 1 })
       } catch (err) {
         if (!signal.aborted) setBatch({ items: [], more: false, next: page, error: messageOf(err) })
       }
     }
     void load()
     return () => controller.abort()
-  }, [filters, offset, preview])
+  }, [filters, offset, preview, notify])
 
   function next(page = 0) {
     setBatch(undefined)

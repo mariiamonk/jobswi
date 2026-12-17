@@ -60,7 +60,7 @@ def get_vacancies(
 
     except HHServiceError as error:
         raise HTTPException(
-            status_code=502,
+            status_code=429 if error.retry_after else 502, headers={"Retry-After": str(error.retry_after)} if error.retry_after else None,
             detail=str(error),
         ) from error
 
@@ -124,6 +124,8 @@ def get_feed(
     salary_max: int | None = Query(default=None, ge=0),
     page: int = Query(default=0, ge=0),
     per_page: int = Query(default=20, ge=1, le=50),
+    radius_m: int = Query(default=1500, ge=100, le=5000),
+    pages_per_batch: int = Query(default=1, ge=1, le=3),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -141,9 +143,9 @@ def get_feed(
         raise HTTPException(status_code=422, detail="Минимальная зарплата больше максимальной")
 
     try:
-        return build_feed(db, preference, salary_min, salary_max, page, per_page)
+        return build_feed(db, preference, salary_min, salary_max, page, per_page, pages_per_batch, radius_m)
     except HHServiceError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=429 if error.retry_after else 502, headers={"Retry-After": str(error.retry_after)} if error.retry_after else None, detail=str(error)) from error
 
 
 class VacancyDecision(BaseModel):
@@ -216,22 +218,34 @@ def find_favorite(db: Session, user_id: int, vacancy_id: int):
 
 @router.get("/favorites")
 def get_favorites(
+    decision: Literal["saved", "skipped"] = "saved",
+    before: int | None = Query(default=None, gt=0),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Возвращает только избранные вакансии текущего пользователя."""
+    """Возвращает избранные или пропущенные вакансии текущего пользователя."""
 
     query = (
         select(UserVacancy, Vacancy)
         .join(Vacancy, UserVacancy.vacancy_id == Vacancy.id)
         .where(
             UserVacancy.user_id == current_user.id,
-            UserVacancy.decision == "saved",
+            UserVacancy.decision == decision,
             Vacancy.is_hidden.is_(False),
         )
         .order_by(UserVacancy.created_at.desc(), UserVacancy.id.desc())
     )
-    return {"items": [
+    skipped = decision == "skipped"
+    if skipped:
+        query = query.order_by(None).order_by(UserVacancy.id.desc()).limit(31)
+        if before is not None:
+            query = query.where(UserVacancy.id < before)
+    rows = db.execute(query).all()
+    result = {}
+    if skipped:
+        result["next_before"] = rows[29][0].id if len(rows) > 30 else None
+        rows = rows[:30]
+    return {**result, "items": [
         {
             "id": vacancy.id,
             "name": vacancy.name,
@@ -246,11 +260,12 @@ def get_favorites(
             "employment": vacancy.employment,
             "schedule": vacancy.schedule,
             "is_open": vacancy.is_open,
-            "status": record.status or "saved",
+            "status": None if skipped else record.status or "saved",
+            **({"description": vacancy.description} if skipped else {}),
             "saved_at": record.created_at,
             "updated_at": record.updated_at,
         }
-        for record, vacancy in db.execute(query).all()
+        for record, vacancy in rows
     ]}
 
 
@@ -282,3 +297,31 @@ def delete_favorite(
     record.decision = "skipped"
     record.status = None
     db.commit()
+
+
+@router.get("/{vacancy_id}/details")
+def vacancy_details(vacancy_id: int, current_user: User = Depends(get_current_user),
+                    db: Session = Depends(get_db)):
+    import re
+    from html import unescape
+    from app.services import hh_service
+
+    vacancy = db.scalar(select(Vacancy).where(
+        Vacancy.id == vacancy_id, Vacancy.is_hidden.is_(False), Vacancy.source == 'hh'))
+    if vacancy is None:
+        raise HTTPException(404, "Вакансия недоступна")
+    external_id = vacancy.external_id
+    db.close()
+    try:
+        data = hh_service.get_vacancy(external_id)
+    except HHServiceError as exc:
+        raise HTTPException(429 if exc.retry_after else 502, str(exc),
+                            headers={'Retry-After': str(exc.retry_after)} if exc.retry_after else None) from exc
+    if not data:
+        raise HTTPException(404, "Вакансия больше недоступна")
+    text = re.sub(r'<(?:br|/?(?:p|div|ul|ol|h[1-6]))\b[^>]*>', '\n', data.get('description') or '', flags=re.I)
+    text = re.sub(r'<li\b[^>]*>', '\n• ', text, flags=re.I)
+    text = unescape(re.sub(r'<[^>]+>', '', text))
+    return {'description': '\n'.join(line.strip() for line in text.splitlines() if line.strip()),
+            'skills': [x['name'] for x in data.get('key_skills') or [] if x.get('name')],
+            'archived': bool(data.get('archived'))}

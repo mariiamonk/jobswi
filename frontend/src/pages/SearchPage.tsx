@@ -17,7 +17,7 @@ export default function SearchPage() {
     preview ? null : '/search-preferences',
   )
   const [params, setParams] = useSearchParams()
-  const [range, setRange] = useState({ min: '', max: '' })
+  const [range, setRange] = useState({ min: '', max: '', radius: 1500 })
   const profiles = preview ? examples : (data?.filter((p) => p.is_active) ?? [])
   const selected = profiles.find((p) => String(p.id) === params.get('profile')) || profiles[0]
   if (loading) return <Loading>Загружаем поиски…</Loading>
@@ -37,8 +37,8 @@ export default function SearchPage() {
     )
   const initial = String(selected.id)
   // В адресе сохраняем только профиль. Зарплата остаётся в текущей ленте.
-  function setFilters({ profile, min, max }: Filters) {
-    setRange({ min, max })
+  function setFilters({ profile, min, max, radius }: Filters) {
+    setRange({ min, max, radius })
     if (!preview && profile !== initial) setParams({ profile }, { replace: true })
   }
   return (
@@ -57,7 +57,7 @@ type DeckProps = {
   profiles: ProfileChoice[]
   initial: string
   preview: boolean
-  range: Pick<Filters, 'min' | 'max'>
+  range: Pick<Filters, 'min' | 'max' | 'radius'>
   setFilters: (filters: Filters) => void
 }
 function Deck({ profiles, initial, preview, range, setFilters }: DeckProps) {
@@ -81,7 +81,7 @@ function Deck({ profiles, initial, preview, range, setFilters }: DeckProps) {
   function restart() {
     resetDemo()
     setCounts({ total: 0, saved: 0 })
-    apply({ profile: initial, min: '', max: '' })
+    apply({ profile: initial, min: '', max: '', radius: 1500 })
   }
   async function choose(decision: Decision) {
     if (await decide(decision)) {
@@ -164,7 +164,13 @@ function Deck({ profiles, initial, preview, range, setFilters }: DeckProps) {
           ) : card ? (
             <>
               <div className="swipe-clip">
-                <JobCard key={card.id} card={card} saving={saving} decide={choose} />
+                <JobCard
+                  preview={preview}
+                  key={card.id}
+                  card={card}
+                  saving={saving}
+                  decide={choose}
+                />
               </div>
               <div className="decisions">
                 <button
@@ -219,7 +225,7 @@ function Deck({ profiles, initial, preview, range, setFilters }: DeckProps) {
                   {(filters.min || filters.max) && (
                     <button
                       className="btn outline"
-                      onClick={() => apply({ ...filters, min: '', max: '' })}
+                      onClick={() => apply({ ...filters, min: '', max: '', radius: 1500 })}
                     >
                       Убрать ограничения
                     </button>
