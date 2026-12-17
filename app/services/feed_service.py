@@ -1,3 +1,4 @@
+from app.services import geo
 import re
 from html import unescape
 
@@ -81,6 +82,7 @@ def calculate_match(
     preference: SearchPreference,
     minimum: int | None,
     maximum: int | None,
+    proximity: float | None = None,
 ) -> tuple[int | None, list[str]]:
     scores = {}
 
@@ -90,7 +92,7 @@ def calculate_match(
             str(station['station_id']) for station in get_metro(item)
             if station.get('station_id')
         }
-        scores['metro'] = float(bool(wanted_metro & actual_metro))
+        scores['metro'] = proximity if proximity is not None else float(bool(wanted_metro & actual_metro))
 
     skills = {skill.strip().casefold() for skill in preference.skills if skill.strip()}
     if skills:
@@ -174,6 +176,7 @@ def build_feed(
     page: int,
     per_page: int,
     pages_per_batch: int = 1,
+    radius_m: int = 1500,
 ) -> dict:
     terms = get_title_terms(preference)
     query = build_title_query(terms)
@@ -239,6 +242,8 @@ def build_feed(
         UserVacancy.vacancy_id.in_([vacancy.id for vacancy in vacancies]),
     )).all()) if vacancies else set()
     cards = []
+    wanted = get_ids(preference.metro_stations)
+    catalogs = {}
     for external_id, item in candidates.items():
         vacancy = saved.get(external_id)
         if vacancy is None:
@@ -247,7 +252,14 @@ def build_feed(
         if vacancy.id in seen_ids:
             excluded['seen'] += 1
             continue
-        score, matched = calculate_match(item, preference, minimum, maximum)
+        address = item.get('address') or {}
+        city = str(area or (item.get('area') or {}).get('id') or '')
+        if geo.point(address) and city and city not in catalogs and len(catalogs) < 3:
+            catalogs[city] = geo.stations(city)
+        location = geo.locate(address, catalogs.get(city, []), wanted, radius_m)
+        location['address'] = address.get('raw') or ', '.join(
+            str(address[k]) for k in ('city', 'street', 'building') if address.get(k))
+        score, matched = calculate_match(item, preference, minimum, maximum, location['factor'])
         salary = get_salary(item)
         snippet = item.get('snippet') or {}
         cards.append({
@@ -267,6 +279,7 @@ def build_feed(
             'schedule': vacancy.schedule,
             'work_formats': item.get('work_format') or [],
             'metro_stations': get_metro(item),
+            'location': location,
             'description': vacancy.description,
             'key_skills': [skill['name'] for skill in (item.get('key_skills') or []) if skill.get('name')],
             'requirements': clean_text(snippet.get('requirement')),

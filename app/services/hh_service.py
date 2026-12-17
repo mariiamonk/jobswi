@@ -157,6 +157,9 @@ def get_vacancy(vacancy_id: str) -> dict | None:
     Если HeadHunter вернул 404, вакансия считается закрытой или удалённой.
     """
 
+    remaining = math.ceil(_resume_at - time.monotonic())
+    if remaining > 0:
+        raise RateLimit(remaining)
     token = get_application_token()
 
     try:
@@ -166,12 +169,19 @@ def get_vacancy(vacancy_id: str) -> dict | None:
                 "HH-User-Agent": settings.hh_user_agent,
                 "Authorization": f"Bearer {token}",
             },
-            timeout=20.0,
+            timeout=10.0,
+
         )
+        check_limit(response)
         if response.status_code == 404:
             return None
         response.raise_for_status()
-        return response.json()
+        data = response.json()
+        if not isinstance(data, dict):
+            raise ValueError
+        return data
+    except ValueError as exc:
+        raise HHServiceError("Не удалось прочитать описание вакансии") from exc
 
     except httpx.HTTPStatusError as error:
         raise HHServiceError(
@@ -251,6 +261,7 @@ def get_metro_stations(city_id: str) -> list[dict]:
                     "line_id": line["id"],
                     "line_name": line["name"],
                     "color": line["hex_color"],
+                    "lat": station.get("lat"), "lng": station.get("lng"),
                 })
 
         return sorted(stations, key=lambda station: station["name"])

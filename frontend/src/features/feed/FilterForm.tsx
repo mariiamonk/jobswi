@@ -68,6 +68,21 @@ export default function FilterForm({ profiles, current, onApply, busy }: Props) 
           <small>Останутся только вакансии с указанной зарплатой в рублях за месяц.</small>
         )}
       </fieldset>
+      <label>
+        Радиус от метро
+        <select
+          value={draft.radius}
+          disabled={busy}
+          onChange={(e) => setDraft({ ...draft, radius: Number(e.target.value) })}
+        >
+          {[300, 500, 750, 1000, 1500, 2000, 3000, 5000].map((r) => (
+            <option key={r} value={r}>
+              {r} м
+            </option>
+          ))}
+        </select>
+        <small>Ближе к выбранным станциям — выше в ленте.</small>
+      </label>
       <ErrorLine text={error} />
       <button className="btn dark" disabled={busy}>
         Применить

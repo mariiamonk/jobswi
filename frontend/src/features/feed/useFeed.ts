@@ -4,7 +4,7 @@ import type { Card, Feed, Decision } from '../../api/types'
 import { useNotice } from '../../shared/hooks'
 import { demoFeed, updateDemo } from './demo'
 
-export type Filters = { profile: string; min: string; max: string }
+export type Filters = { profile: string; min: string; max: string; radius: number }
 type Batch = { items: Card[]; more: boolean; next: number; error?: string }
 
 export function useFeed(filters: Filters, preview: boolean) {
@@ -30,6 +30,7 @@ export function useFeed(filters: Filters, preview: boolean) {
           preference_id: profile,
           page: String(page),
           per_page: '20',
+          radius_m: String(filters.radius),
           pages_per_batch: '3',
         })
         if (min) params.set('salary_min', min)
