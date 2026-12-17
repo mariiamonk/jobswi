@@ -6,7 +6,11 @@ from sqlalchemy.orm import Session
 
 from app.db.models import SearchPreference, Vacancy
 from app.db.user_vacancy import UserVacancy
-from app.services.hh_service import search_vacancies
+from app.services.hh_service import HHServiceError
+from app.services.search_cache import search_vacancies
+from app.services.job_titles import get_title_terms, title_matches
+import logging
+from collections import Counter
 from app.services.vacancy_service import save_vacancies
 
 
@@ -57,42 +61,11 @@ def get_metro(item: dict) -> list[dict]:
     return stations
 
 
-def get_title_terms(preference: SearchPreference) -> list[str]:
-    """Собирает названия должностей и известные сокращения."""
-
-    positions = [preference.position, *(preference.positions or [])]
-    aliases = {
-        'ml': ['Machine Learning', 'Машинное обучение'],
-        'ds': ['Data Scientist', 'Data Science'],
-    }
-    terms = []
-    for position in positions:
-        name = ' '.join(position.replace('"', ' ').replace('\\', ' ').split())
-        if name:
-            terms.append(name)
-            terms.extend(aliases.get(name.casefold(), []))
-
-    return list(dict.fromkeys(terms))
-
-
 def build_title_query(terms: list[str]) -> str:
     if not terms:
         return ''
     query = ' OR '.join(f'"{term}"' for term in terms)
     return f'NAME:({query})'
-
-
-def title_matches(name: str, terms: list[str]) -> bool:
-    # Проверяем целые слова: ML не должно совпадать, например, с HTML.
-    def normalize(value: str) -> str:
-        return ' '.join(re.findall(r'[^\W_]+', value.casefold().replace('ё', 'е')))
-
-    title = f' {normalize(name)} '
-    for term in terms:
-        normalized = normalize(term)
-        if normalized and f' {normalized} ' in title:
-            return True
-    return False
 
 
 def experience_matches(item: dict, experience: str | None) -> bool:
@@ -200,6 +173,7 @@ def build_feed(
     maximum: int | None,
     page: int,
     per_page: int,
+    pages_per_batch: int = 1,
 ) -> dict:
     terms = get_title_terms(preference)
     query = build_title_query(terms)
@@ -207,24 +181,41 @@ def build_feed(
         return {'items': [], 'page': page, 'per_page': per_page, 'has_more': False}
 
     area = int(preference.city_id) if (preference.city_id or '').isdigit() else None
-    result = search_vacancies(
-        text=query,
-        area=area,
-        page=page,
-        per_page=per_page,
-        experience=preference.experience or None,
-    )
     candidates = {}
-    for item in result.get('items', []):
-        if not item.get('id') or not item.get('name') or not item.get('alternate_url'):
-            continue
-        if item.get('archived') or not salary_matches(get_salary(item), minimum, maximum):
-            continue
-        if not title_matches(item['name'], terms):
-            continue
-        if not experience_matches(item, preference.experience):
-            continue
-        candidates[str(item['id'])] = item
+    excluded = Counter()
+    scanned = 0
+    cursor = page
+    warning = None
+    more = False
+    for _ in range(pages_per_batch):
+        try:
+            result = search_vacancies(text=query, area=area, page=cursor,
+                                      per_page=per_page, experience=preference.experience or None)
+        except HHServiceError as exc:
+            if cursor == page:
+                raise
+            warning = str(exc)
+            break
+        cursor += 1
+        for item in result.get('items', []):
+            scanned += 1
+            if not isinstance(item, dict) or not all(item.get(k) for k in ('id', 'name', 'alternate_url')):
+                excluded['missing_fields'] += 1
+            elif item.get('archived'):
+                excluded['archived'] += 1
+            elif not salary_matches(get_salary(item), minimum, maximum):
+                excluded['salary'] += 1
+            elif not title_matches(item['name'], terms):
+                excluded['title'] += 1
+            elif not experience_matches(item, preference.experience):
+                excluded['experience'] += 1
+            elif str(item['id']) in candidates:
+                excluded['duplicate'] += 1
+            else:
+                candidates[str(item['id'])] = item
+        more = cursor < result.get('pages', 0)
+        if not more:
+            break
 
     items_to_save = []
     for item in candidates.values():
@@ -251,8 +242,10 @@ def build_feed(
     for external_id, item in candidates.items():
         vacancy = saved.get(external_id)
         if vacancy is None:
+            excluded['hidden'] += 1
             continue
         if vacancy.id in seen_ids:
+            excluded['seen'] += 1
             continue
         score, matched = calculate_match(item, preference, minimum, maximum)
         salary = get_salary(item)
@@ -283,9 +276,14 @@ def build_feed(
         })
 
     cards.sort(key=lambda card: card['match_score'] or 0, reverse=True)
+    stats = dict(scanned=scanned, returned=len(cards), pages=cursor-page, excluded=dict(excluded))
+    logging.getLogger('uvicorn.error').info('feed %s partial=%s', stats, bool(warning))
     return {
         'items': cards,
+        'diagnostics': stats,
+        'warning': warning,
+        'next_page': cursor,
         'page': page,
         'per_page': per_page,
-        'has_more': page + 1 < result.get('pages', 0),
+        'has_more': more,
     }

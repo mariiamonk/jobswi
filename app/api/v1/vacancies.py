@@ -60,7 +60,7 @@ def get_vacancies(
 
     except HHServiceError as error:
         raise HTTPException(
-            status_code=502,
+            status_code=429 if error.retry_after else 502, headers={"Retry-After": str(error.retry_after)} if error.retry_after else None,
             detail=str(error),
         ) from error
 
@@ -124,6 +124,7 @@ def get_feed(
     salary_max: int | None = Query(default=None, ge=0),
     page: int = Query(default=0, ge=0),
     per_page: int = Query(default=20, ge=1, le=50),
+    pages_per_batch: int = Query(default=1, ge=1, le=3),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -141,9 +142,9 @@ def get_feed(
         raise HTTPException(status_code=422, detail="Минимальная зарплата больше максимальной")
 
     try:
-        return build_feed(db, preference, salary_min, salary_max, page, per_page)
+        return build_feed(db, preference, salary_min, salary_max, page, per_page, pages_per_batch)
     except HHServiceError as error:
-        raise HTTPException(status_code=502, detail=str(error)) from error
+        raise HTTPException(status_code=429 if error.retry_after else 502, headers={"Retry-After": str(error.retry_after)} if error.retry_after else None, detail=str(error)) from error
 
 
 class VacancyDecision(BaseModel):
@@ -216,22 +217,34 @@ def find_favorite(db: Session, user_id: int, vacancy_id: int):
 
 @router.get("/favorites")
 def get_favorites(
+    decision: Literal["saved", "skipped"] = "saved",
+    before: int | None = Query(default=None, gt=0),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Возвращает только избранные вакансии текущего пользователя."""
+    """Возвращает избранные или пропущенные вакансии текущего пользователя."""
 
     query = (
         select(UserVacancy, Vacancy)
         .join(Vacancy, UserVacancy.vacancy_id == Vacancy.id)
         .where(
             UserVacancy.user_id == current_user.id,
-            UserVacancy.decision == "saved",
+            UserVacancy.decision == decision,
             Vacancy.is_hidden.is_(False),
         )
         .order_by(UserVacancy.created_at.desc(), UserVacancy.id.desc())
     )
-    return {"items": [
+    skipped = decision == "skipped"
+    if skipped:
+        query = query.order_by(None).order_by(UserVacancy.id.desc()).limit(31)
+        if before is not None:
+            query = query.where(UserVacancy.id < before)
+    rows = db.execute(query).all()
+    result = {}
+    if skipped:
+        result["next_before"] = rows[29][0].id if len(rows) > 30 else None
+        rows = rows[:30]
+    return {**result, "items": [
         {
             "id": vacancy.id,
             "name": vacancy.name,
@@ -246,11 +259,12 @@ def get_favorites(
             "employment": vacancy.employment,
             "schedule": vacancy.schedule,
             "is_open": vacancy.is_open,
-            "status": record.status or "saved",
+            "status": None if skipped else record.status or "saved",
+            **({"description": vacancy.description} if skipped else {}),
             "saved_at": record.created_at,
             "updated_at": record.updated_at,
         }
-        for record, vacancy in db.execute(query).all()
+        for record, vacancy in rows
     ]}
 
 

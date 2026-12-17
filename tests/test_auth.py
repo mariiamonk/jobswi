@@ -405,6 +405,7 @@ def test_refresh_reuse_revokes_token_family(
     client.cookies.set(
         "jobswi_refresh_token",
         old_token,
+        domain="testserver.local",
         path="/api/v1/auth",
     )
 

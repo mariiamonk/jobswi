@@ -1,4 +1,7 @@
 import threading
+import time
+import math
+from email.utils import parsedate_to_datetime
 import httpx
 from app.core.config import settings
 
@@ -9,8 +12,38 @@ _application_token: str | None = None
 _token_lock = threading.Lock()
 
 
+_resume_at = 0.0
+
+
 class HHServiceError(Exception):
-    """Ошибка при обращении к API HeadHunter"""
+    retry_after = None
+
+
+class RateLimit(HHServiceError):
+    def __init__(self, seconds):
+        self.retry_after = seconds
+        super().__init__(f"Лимит запросов исчерпан. Повтори через {seconds} с.")
+
+
+def retry_delay(value):
+    try:
+        return max(1, int(value))
+    except (ValueError, TypeError):
+        try:
+            return max(1, math.ceil(parsedate_to_datetime(value).timestamp() - time.time()))
+        except (ValueError, TypeError, OverflowError, AttributeError):
+            return 60
+
+
+def check_limit(response):
+    global _resume_at
+    if response.status_code == 429:
+        delay = retry_delay(response.headers.get("Retry-After"))
+        _resume_at = max(_resume_at, time.monotonic() + delay)
+        raise RateLimit(delay)
+
+
+
 
 
 def get_application_token() -> str:
@@ -35,6 +68,7 @@ def get_application_token() -> str:
                 },
                 timeout=30.0,
             )
+            check_limit(response)
             response.raise_for_status()
 
         except httpx.HTTPStatusError as error:
@@ -48,7 +82,10 @@ def get_application_token() -> str:
                 "Не удалось подключиться к HeadHunter для получения токена"
             ) from error
 
-        token = response.json().get("access_token")
+        try:
+            token = response.json().get("access_token")
+        except (ValueError, AttributeError) as exc:
+            raise HHServiceError("Некорректный ответ сервиса авторизации") from exc
 
         if not token:
             raise HHServiceError(
@@ -79,31 +116,39 @@ def search_vacancies(
     if experience:
         params["experience"] = experience
 
-    token = get_application_token()
-
-    try:
-        response = httpx.get(
-            f"{HH_API_URL}/vacancies",
-            params=params,
-            headers={
-                "HH-User-Agent": settings.hh_user_agent,
-                "Authorization": f"Bearer {token}",
-            },
-            timeout=30.0,
-        )
-        response.raise_for_status()
-        return response.json()
-
-    except httpx.HTTPStatusError as error:
-        raise HHServiceError(
-            "HeadHunter вернул ошибку при поиске вакансий: "
-            f"HTTP {error.response.status_code}"
-        ) from error
-
-    except httpx.RequestError as error:
-        raise HHServiceError(
-            "Не удалось подключиться к HeadHunter API"
-        ) from error
+    global _application_token
+    for attempt in range(2):
+        remaining = math.ceil(_resume_at - time.monotonic())
+        if remaining > 0:
+            raise RateLimit(remaining)
+        token = get_application_token()
+        try:
+            response = httpx.get(
+                f"{HH_API_URL}/vacancies", params=params,
+                headers={"HH-User-Agent": settings.hh_user_agent, "Authorization": f"Bearer {token}"},
+                timeout=8.0,
+            )
+            check_limit(response)
+            response.raise_for_status()
+            data = response.json()
+            if (not isinstance(data, dict) or not isinstance(data.get("items"), list)
+                    or not isinstance(data.get("pages", 0), int)):
+                raise ValueError
+            return data
+        except httpx.HTTPStatusError as exc:
+            code = exc.response.status_code
+            if code == 401:
+                with _token_lock:
+                    if token == _application_token:
+                        _application_token = None
+            if attempt or (code != 401 and code < 500):
+                raise HHServiceError(f"Ошибка поиска HeadHunter: HTTP {code}") from exc
+        except httpx.RequestError as exc:
+            if attempt:
+                raise HHServiceError("Не удалось подключиться к HeadHunter API") from exc
+        except ValueError as exc:
+            raise HHServiceError("Некорректный ответ поиска HeadHunter") from exc
+        time.sleep(0.25)
 
 
 def get_vacancy(vacancy_id: str) -> dict | None:
