@@ -53,10 +53,7 @@ export function Matches({ card }: { card: Card }) {
 }
 
 function JobFacts({ card, full = false }: { card: Card; full?: boolean }) {
-  const closest = card.location?.nearby[0]
-  const stationNames = closest
-    ? [closest.name + ' · ' + closest.distance_m + ' м по прямой']
-    : [...new Set(card.metro_stations.map((s) => s.station_name).filter(Boolean))]
+  const stationNames = [...new Set(card.metro_stations.map((s) => s.station_name).filter(Boolean))]
   const employer = card.employer_name || 'Компания не указана'
   const payNote = [
     card.salary_mode && (periods[card.salary_mode] || card.salary_mode),
@@ -190,45 +187,12 @@ function Details({ card, preview }: { card: Card; preview: boolean }) {
     skills: string[]
     archived: boolean
   }>(preview ? null : '/vacancies/' + card.id + '/details')
-  const loc = card.location
   return (
     <>
       <JobFacts card={data?.skills.length ? { ...card, key_skills: data.skills } : card} full />
       {data?.archived && <strong>Вакансия в архиве</strong>}
-      {loc && (
-        <section style={{ overflowWrap: 'anywhere' }}>
-          {loc.address && <h3>{loc.address}</h3>}
-          {loc.coordinates && (
-            <small>
-              {loc.coordinates.lat.toFixed(5)}, {loc.coordinates.lng.toFixed(5)}
-            </small>
-          )}
-          {!!loc.selected.length && (
-            <>
-              <h3>Твои станции · по прямой</h3>
-              {loc.selected.map((s) => (
-                <p key={s.id}>
-                  {s.name} · {s.distance_m} м {s.within ? '✓' : '(вне радиуса)'}
-                </p>
-              ))}
-            </>
-          )}
-          {!!loc.nearby.length && (
-            <>
-              <h3>Ближайшие в радиусе {loc.radius_m} м</h3>
-              {loc.nearby.slice(0, 5).map((s) => (
-                <p key={s.id}>
-                  {s.name} · {s.distance_m} м <small>{s.line}</small>
-                </p>
-              ))}
-              <small>Расстояния по прямой. Пеший путь может быть длиннее.</small>
-            </>
-          )}
-          {!loc.coordinates && <small>Нет координат офиса. Расстояние неизвестно.</small>}
-          {loc.coordinates && !loc.nearby.length && (
-            <small>Нет данных о станциях в выбранном радиусе.</small>
-          )}
-        </section>
+      {card.address && card.address !== card.area_name && (
+        <p style={{ overflowWrap: 'anywhere' }}>{card.address}</p>
       )}
       {loading ? (
         <p role="status">Загружаем полное описание…</p>

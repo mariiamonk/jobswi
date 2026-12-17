@@ -42,22 +42,8 @@ export type Vacancy = Salary & {
   schedule: string | null
   employment: string | null
 }
-type StationDistance = {
-  id: string
-  name: string
-  distance_m: number
-  line?: string
-  within: boolean
-}
 export type Card = Vacancy & {
-  location?: {
-    address: string
-    nearby: StationDistance[]
-    selected: StationDistance[]
-    radius_m: number
-    factor: number | null
-    coordinates: { lat: number; lng: number } | null
-  }
+  address?: string
   salary_mode: string | null
   work_formats: { id: string; name: string }[]
   metro_stations: { station_id: string; station_name: string; hex_color?: string }[]

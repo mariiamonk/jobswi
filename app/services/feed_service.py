@@ -1,4 +1,4 @@
-from app.services import geo
+from app.services import geo, ranking
 import re
 from html import unescape
 
@@ -13,13 +13,6 @@ from app.services.job_titles import get_title_terms, title_matches
 import logging
 from collections import Counter
 from app.services.vacancy_service import save_vacancies
-
-
-# Обязательные условия проверяются отдельно от оценки.
-CRITERIA = [
-    'metro', 'skills', 'salary',
-    'work_format', 'schedule', 'employment',
-]
 
 
 def clean_text(value: str | None) -> str:
@@ -69,14 +62,6 @@ def build_title_query(terms: list[str]) -> str:
     return f'NAME:({query})'
 
 
-def experience_matches(item: dict, experience: str | None) -> bool:
-    """Если категория опыта задана, она должна совпадать."""
-
-    if not experience:
-        return True
-    return (item.get('experience') or {}).get('id') == experience
-
-
 def calculate_match(
     item: dict,
     preference: SearchPreference,
@@ -85,6 +70,9 @@ def calculate_match(
     proximity: float | None = None,
 ) -> tuple[int | None, list[str]]:
     scores = {}
+    actual = (item.get('experience') or {}).get('id')
+    if preference.experience:
+        scores['experience'] = ranking.experience_score(preference.experience, actual)
 
     wanted_metro = get_ids(preference.metro_stations)
     if wanted_metro:
@@ -107,13 +95,7 @@ def calculate_match(
             skill['name'].strip().casefold()
             for skill in (item.get('key_skills') or []) if skill.get('name')
         }
-        matched = 0
-        for skill in skills:
-            if skill in actual_skills or re.search(
-                rf'(?<!\w){re.escape(skill)}(?!\w)', text,
-            ):
-                matched += 1
-        scores['skills'] = matched / len(skills)
+        scores['skills'] = ranking.skills_score(skills, text, actual_skills)
 
     if minimum is not None or maximum is not None:
         salary = get_salary(item)
@@ -149,23 +131,7 @@ def calculate_match(
             matches = True
         scores['employment'] = float(matches)
 
-    # Не учитываем критерии, для которых пользователь не задал условия.
-    order = list(dict.fromkeys([*(preference.priority_order or []), *CRITERIA]))
-    active = [criterion for criterion in order if criterion in scores]
-    matched_criteria = [criterion for criterion in active if scores[criterion] > 0]
-    if preference.experience and experience_matches(item, preference.experience):
-        matched_criteria.append('experience')
-    if not active:
-        return None, matched_criteria
-
-    total = 0.0
-    max_total = 0
-    for index, criterion in enumerate(active):
-        weight = len(active) - index
-        total += weight * scores[criterion]
-        max_total += weight
-
-    return round(100 * total / max_total), matched_criteria
+    return ranking.combine(scores, preference.priority_order, ranking.title_score(item['name'], preference))
 
 
 def build_feed(
@@ -184,6 +150,7 @@ def build_feed(
         return {'items': [], 'page': page, 'per_page': per_page, 'has_more': False}
 
     area = int(preference.city_id) if (preference.city_id or '').isdigit() else None
+    allowed = ranking.levels(preference.experience)
     candidates = {}
     excluded = Counter()
     scanned = 0
@@ -193,7 +160,7 @@ def build_feed(
     for _ in range(pages_per_batch):
         try:
             result = search_vacancies(text=query, area=area, page=cursor,
-                                      per_page=per_page, experience=preference.experience or None)
+                                      per_page=per_page, experience=allowed)
         except HHServiceError as exc:
             if cursor == page:
                 raise
@@ -210,7 +177,7 @@ def build_feed(
                 excluded['salary'] += 1
             elif not title_matches(item['name'], terms):
                 excluded['title'] += 1
-            elif not experience_matches(item, preference.experience):
+            elif allowed and (item.get('experience') or {}).get('id') not in allowed:
                 excluded['experience'] += 1
             elif str(item['id']) in candidates:
                 excluded['duplicate'] += 1
@@ -254,7 +221,7 @@ def build_feed(
             continue
         address = item.get('address') or {}
         city = str(area or (item.get('area') or {}).get('id') or '')
-        if geo.point(address) and city and city not in catalogs and len(catalogs) < 3:
+        if wanted and geo.point(address) and city and city not in catalogs and len(catalogs) < 3:
             catalogs[city] = geo.stations(city)
         location = geo.locate(address, catalogs.get(city, []), wanted, radius_m)
         location['address'] = address.get('raw') or ', '.join(
@@ -278,8 +245,9 @@ def build_feed(
             'employment': vacancy.employment,
             'schedule': vacancy.schedule,
             'work_formats': item.get('work_format') or [],
-            'metro_stations': get_metro(item),
-            'location': location,
+            'metro_stations': [{k: s.get(k) for k in ('station_id', 'station_name', 'hex_color')}
+                               for s in get_metro(item)],
+            'address': location['address'],
             'description': vacancy.description,
             'key_skills': [skill['name'] for skill in (item.get('key_skills') or []) if skill.get('name')],
             'requirements': clean_text(snippet.get('requirement')),
