@@ -150,6 +150,15 @@ function JobFacts({ card, full = false }: { card: Card; full?: boolean }) {
 }
 
 function JobText({ card, full = false }: { card: Card; full?: boolean }) {
+  if (card.source === 'habr' || card.source === 'geekjob') {
+    const tags = card.requirements || card.description
+    return (
+      <div className="job-info">
+        {tags && <section><h3>Навыки</h3><p>{tags}</p></section>}
+        <p>Полное описание на сайте {platforms[card.source]}. Нажми «К источнику».</p>
+      </div>
+    )
+  }
   const body = card.description || card.responsibilities
   const requirements = card.requirements !== body ? card.requirements : ''
   const separate =
@@ -200,7 +209,7 @@ function Details({ card, preview }: { card: Card; preview: boolean }) {
     description: string
     skills: string[]
     archived: boolean
-  }>(preview ? null : '/vacancies/' + card.id + '/details')
+  }>(preview || card.source === 'habr' || card.source === 'geekjob' ? null : '/vacancies/' + card.id + '/details')
   return (
     <>
       <JobFacts card={data?.skills.length ? { ...card, key_skills: data.skills } : card} full />
@@ -227,7 +236,9 @@ function Details({ card, preview }: { card: Card; preview: boolean }) {
           )}
         </section>
       )}
-      {loading ? (
+      {card.source === 'habr' || card.source === 'geekjob' ? (
+        <JobText card={card} full />
+      ) : loading ? (
         <p role="status">Загружаем полное описание…</p>
       ) : data?.description ? (
         <section style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineHeight: 1.55 }}>

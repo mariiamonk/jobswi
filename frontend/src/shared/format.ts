@@ -4,6 +4,8 @@ export const platforms: Record<string, string> = {
   hh: 'hh.ru',
   trudvsem: 'Работа России',
   superjob: 'SuperJob',
+  habr: 'Хабр Карьера',
+  geekjob: 'GeekJob',
 }
 export const criteria: Record<string, string> = {
   metro: 'Метро',

@@ -375,7 +375,7 @@ def build_feed(
     cards = unique
     for i, card in enumerate(cards):
         features = card.pop('_features')
-        card['refine'] = i < 6 and not features['full'] and bool(preference.skills or preference.focus or neural)
+        card['refine'] = card['source'] not in providers.it_sources.SOURCES and i < 6 and not features['full'] and bool(preference.skills or preference.focus or neural)
         card['ticket'] = recommend.receipt(preference.user_id, preference.id, card['id'],
                                             batch_id, features, card['refine'])
     mode = next(iter(comparisons.values()))['mode'] if comparisons else ('minilm' if neural else 'lexical')

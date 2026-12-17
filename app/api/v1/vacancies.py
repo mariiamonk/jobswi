@@ -127,7 +127,7 @@ def sources(_: User = Depends(get_current_user)):
 
 @router.get("/feed")
 def get_feed(
-    source: Literal["all","hh","trudvsem","superjob"] = "all",
+    source: Literal["all","hh","trudvsem","superjob","habr","geekjob"] = "all",
     preference_id: int = Query(ge=1),
     salary_min: int | None = Query(default=None, ge=0),
     salary_max: int | None = Query(default=None, ge=0),
@@ -161,7 +161,7 @@ def get_feed(
 
 class VacancyDecision(BaseModel):
     ticket: str | None = Field(default=None, max_length=8192)
-    position: int = Field(default=1, ge=1, le=250)
+    position: int = Field(default=1, ge=1, le=350)
     decision: Literal["saved", "skipped"]
 
 
@@ -329,7 +329,7 @@ def vacancy_details(vacancy_id: int, current_user: User = Depends(get_current_us
 
 class Observation(BaseModel):
     ticket: str = Field(max_length=8192)
-    position: int = Field(ge=1, le=250)
+    position: int = Field(ge=1, le=350)
     event: Literal["shown", "details", "source_click"]
 
 
