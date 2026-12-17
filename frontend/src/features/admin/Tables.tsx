@@ -174,7 +174,7 @@ export function Vacancies({
             </span>,
             date(job.fetched_at, true),
             <div key="actions" className="row-actions">
-              {platforms[job.source] && (
+              {['hh', 'superjob', 'trudvsem'].includes(job.source) && (
                 <button disabled={pending !== null} onClick={() => check(job.id)}>
                   {pending === job.id ? 'Проверяем…' : 'Проверить'}
                 </button>

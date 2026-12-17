@@ -9,10 +9,11 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from app.core.config import settings
+from app.services import it_sources
 from app.services.hh_service import retry_delay
 from app.services.job_titles import normalize
 
-NAMES = {'hh': 'hh.ru', 'trudvsem': 'Работа России', 'superjob': 'SuperJob'}
+NAMES = {'hh': 'hh.ru', 'trudvsem': 'Работа России', 'superjob': 'SuperJob', **it_sources.SOURCES}
 REGIONS = {'москва': '7700000000000', 'санкт петербург': '7800000000000'}
 _pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix='vacancies')
 _slots = BoundedSemaphore(12)
@@ -24,7 +25,8 @@ _pause = {}
 
 def active():
     return {'hh': True, 'trudvsem': settings.trudvsem_enabled,
-            'superjob': bool(settings.superjob_key.strip())}
+            'superjob': bool(settings.superjob_key.strip()),
+            'habr': settings.habr_enabled, 'geekjob': settings.geekjob_enabled}
 
 
 def plain(value, size=24000):
@@ -138,6 +140,16 @@ def timeout_for(source):
 
 
 def download(source, term, city, page, size):
+    if source in it_sources.SOURCES:
+        try:
+            return it_sources.search(source, term, city, page, size, timeout_for(source))
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:
+                with _lock:
+                    _pause[source] = monotonic()+retry_delay(exc.response.headers.get('Retry-After'))
+            raise
+    if source not in ('trudvsem', 'superjob'):
+        raise ValueError('unknown source')
     headers = {'Accept':'application/json','User-Agent':'JobSwi/1.0'}
     if source == 'trudvsem':
         url = 'https://opendata.trudvsem.ru/api/v1/vacancies'
@@ -241,6 +253,8 @@ def term_count(pref):
 def verify_listing(source, external_id, original_url):
     """Use only the configured API host. Empty searches do not prove closure."""
     from app.services.hh_service import HHServiceError
+    if source not in ('trudvsem', 'superjob'):
+        raise HHServiceError('Проверь объявление по ссылке на площадку.')
     if not active().get(source):
         raise HHServiceError('Площадка отключена в настройках сервера')
     if not re.fullmatch(r'[\w-]{1,100}', external_id):

@@ -50,7 +50,7 @@ def test_sources_and_details(client,account,sites,monkeypatch,test_database):
     def load(**kw):
         return client.get(BASE+'feed',headers=h,params={**args,**kw}).json()['items']
     cards=load()
-    assert {c['source'] for c in cards}==set(p.NAMES)
+    assert {c['source'] for c in cards}=={'hh', 'superjob', 'trudvsem'}
     assert len({c['id'] for c in cards})==3
     assert all(c['external_id']=='42' for c in cards)
     assert len(load())==3 and len(sites)==2

@@ -111,4 +111,6 @@ def offline_vectors(monkeypatch):
 def offline_providers(monkeypatch):
     from app.core.config import settings
     monkeypatch.setattr(settings, 'trudvsem_enabled', False)
+    monkeypatch.setattr(settings, 'habr_enabled', False)
+    monkeypatch.setattr(settings, 'geekjob_enabled', False)
     monkeypatch.setattr(settings, 'superjob_key', '')

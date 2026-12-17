@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     trudvsem_record_offset: bool = False
     trudvsem_enabled: bool = True
+    habr_enabled: bool = False
+    geekjob_enabled: bool = False
     superjob_key: str = ""
     provider_timeout: float = 4.0
     trudvsem_timeout: float = 20.0

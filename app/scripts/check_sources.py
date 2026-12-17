@@ -64,6 +64,8 @@ def probe(name):
             print('hh · токен получен')
             stage = 'поиск'
             result = hh_service.search_vacancies(text='продавец', area=1, page=0, per_page=5)
+        elif name in ('habr', 'geekjob'):
+            result = providers.download(name, 'Python' if name == 'habr' else '', '', 0, 5)
         else:
             result = providers.download(name, 'продавец', 'Москва', 0, 5)
     except (hh_service.HHServiceError, httpx.HTTPError, ValueError, TypeError,

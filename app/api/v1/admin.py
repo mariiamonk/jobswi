@@ -278,7 +278,7 @@ def update_user_role(
 
 @router.get("/vacancies", response_model=AdminVacanciesResponse)
 def get_admin_vacancies(
-    source: Literal["hh","trudvsem","superjob"] | None = None,
+    source: Literal["hh","trudvsem","superjob","habr","geekjob"] | None = None,
     q: str | None = Query(default=None, max_length=160),
     status_filter: Literal["all", "open", "closed", "unknown", "hidden"] = Query(
         default="all",
