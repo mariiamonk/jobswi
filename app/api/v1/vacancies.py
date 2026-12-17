@@ -1,3 +1,5 @@
+from app.services import recommend
+from pydantic import Field
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -149,6 +151,8 @@ def get_feed(
 
 
 class VacancyDecision(BaseModel):
+    ticket: str | None = Field(default=None, max_length=8192)
+    position: int = Field(default=1, ge=1, le=150)
     decision: Literal["saved", "skipped"]
 
 
@@ -164,6 +168,14 @@ def set_vacancy_decision(
     vacancy = db.get(Vacancy, vacancy_id)
     if vacancy is None or vacancy.is_hidden:
         raise HTTPException(status_code=404, detail="Вакансия не найдена")
+
+    if data.ticket:
+        try:
+            payload = recommend.verify(data.ticket, current_user.id)
+        except HTTPException:
+            payload = None
+        if payload and payload["vid"] == vacancy_id:
+            recommend.track(db, payload, data.position, data.decision)
 
     query = select(UserVacancy).where(
         UserVacancy.user_id == current_user.id,
@@ -302,26 +314,46 @@ def delete_favorite(
 @router.get("/{vacancy_id}/details")
 def vacancy_details(vacancy_id: int, current_user: User = Depends(get_current_user),
                     db: Session = Depends(get_db)):
-    import re
-    from html import unescape
-    from app.services import hh_service
+    return recommend.content(db, vacancy_id)
 
-    vacancy = db.scalar(select(Vacancy).where(
-        Vacancy.id == vacancy_id, Vacancy.is_hidden.is_(False), Vacancy.source == 'hh'))
-    if vacancy is None:
-        raise HTTPException(404, "Вакансия недоступна")
-    external_id = vacancy.external_id
-    db.close()
-    try:
-        data = hh_service.get_vacancy(external_id)
-    except HHServiceError as exc:
-        raise HTTPException(429 if exc.retry_after else 502, str(exc),
-                            headers={'Retry-After': str(exc.retry_after)} if exc.retry_after else None) from exc
-    if not data:
-        raise HTTPException(404, "Вакансия больше недоступна")
-    text = re.sub(r'<(?:br|/?(?:p|div|ul|ol|h[1-6]))\b[^>]*>', '\n', data.get('description') or '', flags=re.I)
-    text = re.sub(r'<li\b[^>]*>', '\n• ', text, flags=re.I)
-    text = unescape(re.sub(r'<[^>]+>', '', text))
-    return {'description': '\n'.join(line.strip() for line in text.splitlines() if line.strip()),
-            'skills': [x['name'] for x in data.get('key_skills') or [] if x.get('name')],
-            'archived': bool(data.get('archived'))}
+
+class Observation(BaseModel):
+    ticket: str = Field(max_length=8192)
+    position: int = Field(ge=1, le=150)
+    event: Literal["shown", "details", "source_click"]
+
+
+@router.post("/observe", status_code=204)
+def observe(data: Observation, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    payload = recommend.verify(data.ticket, user.id)
+    recommend.track(db, payload, data.position, data.event)
+    db.commit()
+
+
+class Refinement(BaseModel):
+    ticket: str = Field(max_length=8192)
+
+
+@router.post("/refine")
+def refine(data: Refinement, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    uid = user.id
+    payload = recommend.verify(data.ticket, uid)
+    if not payload["warm"]:
+        raise HTTPException(422, "Повторная обработка не требуется")
+    vid = payload["vid"]
+    detail = recommend.content(db, vid, background=True)
+    if detail["archived"]:
+        return {"archived": True}
+    if not detail["description"]:
+        return {}
+    pref = db.scalar(select(SearchPreference).where(
+        SearchPreference.id == payload["pid"], SearchPreference.user_id == uid,
+        SearchPreference.is_active.is_(True)))
+    vacancy = db.get(Vacancy, vid)
+    if not pref or not vacancy or vacancy.is_hidden:
+        raise HTTPException(404, "Карточка недоступна")
+    old = payload["features"]
+    score, matched, features, summary = recommend.assess(
+        old["criteria"], old["title"], pref, vacancy.name+"\n"+detail["description"], detail["skills"], True)
+    return dict(match_score=score, matched_criteria=matched, skill_info=summary, refine=False,
+                ticket=recommend.receipt(uid, pref.id, vid, payload["batch"], features, False))

@@ -49,4 +49,7 @@ def test_geo_feed_and_details(client, verification_emails, monkeypatch):
     text = client.get(details, headers=headers).json()['description']
     assert text.count('А') == 500 and text.endswith('• Конец')
     monkeypatch.setattr(hh_service, 'get_vacancy', lambda key: None)
+    assert client.get(details, headers=headers).json()['description'] == text
+    from app.services import recommend
+    monkeypatch.setattr(recommend, "TTL", 0)
     assert client.get(details, headers=headers).status_code == 404

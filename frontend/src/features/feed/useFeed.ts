@@ -38,7 +38,37 @@ export function useFeed(filters: Filters, preview: boolean) {
         const data = await request<Feed>('/vacancies/feed?' + params, { signal })
         if (signal.aborted) return
         if (data.warning) notify(data.warning, true)
-        setBatch({ items: data.items, more: data.has_more, next: data.next_page ?? page + 1 })
+        const items = data.items.map((c, i) => ({ ...c, position: i + 1 }))
+        setBatch({ items, more: data.has_more, next: data.next_page ?? page + 1 })
+        // Enrich only the upcoming cards. Never replace the visible one.
+        for (const candidate of items.slice(1, 6)) {
+          if (signal.aborted || !candidate.refine || !candidate.ticket) continue
+          try {
+            const update = await request<Partial<Card> & { archived?: boolean }>(
+              '/vacancies/refine',
+              {
+                method: 'POST',
+                body: { ticket: candidate.ticket },
+                signal,
+              },
+            )
+            if (signal.aborted) return
+            setBatch((prev) => {
+              if (!prev || !prev.items.slice(1).some((c) => c.ticket === candidate.ticket))
+                return prev
+              const head = prev.items[0]
+              const tail = prev.items
+                .slice(1)
+                .filter((c) => !(update.archived && c.ticket === candidate.ticket))
+                .map((c) => (c.ticket === candidate.ticket ? { ...c, ...update } : c))
+                .sort((a, b) => (b.match_score ?? -1) - (a.match_score ?? -1))
+                .map((c, i) => ({ ...c, position: (head.position ?? 1) + i + 1 }))
+              return { ...prev, items: [head, ...tail] }
+            })
+          } catch {
+            break
+          }
+        }
       } catch (err) {
         if (!signal.aborted) setBatch({ items: [], more: false, next: page, error: messageOf(err) })
       }
@@ -58,9 +88,15 @@ export function useFeed(filters: Filters, preview: boolean) {
     try {
       if (preview) updateDemo(card.id, decision)
       else
-        await request('/vacancies/' + card.id + '/decision', { method: 'PUT', body: { decision } })
+        await request('/vacancies/' + card.id + '/decision', {
+          method: 'PUT',
+          body: { decision, ticket: card.ticket, position: card.position },
+        })
       if (batch.items.length === 1 && batch.more) next(batch.next)
-      else setBatch({ ...batch, items: batch.items.slice(1) })
+      else
+        setBatch((prev) =>
+          prev?.items[0]?.id === card.id ? { ...prev, items: prev.items.slice(1) } : prev,
+        )
       notify(decision === 'saved' ? 'Вакансия в избранном' : 'Вакансия пропущена')
       return true
     } catch (err) {

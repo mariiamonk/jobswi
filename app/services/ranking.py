@@ -34,31 +34,20 @@ def title_score(name, preference):
 
 
 def skills_score(skills, text, tags):
-    aliases = {'exel': 'excel', 'эксель': 'excel', 'питон': 'python',
-               'js': 'javascript', 'ts': 'typescript', 'postgres': 'postgresql',
-               'ml': 'machine learning', 'машинное обучение': 'machine learning'}
-    def canonical(s):
-        key = normalize(s)
-        return aliases.get(key, key)
-    wanted = {canonical(s) for s in skills if normalize(s)}
-    if not wanted:
-        return None
-    words = ' ' + normalize(text) + ' '
-    found = {canonical(s) for s in tags}
-    for term in wanted | set(aliases):
-        if f' {term} ' in words:
-            found.add(canonical(term))
-    return len(wanted & found) / len(wanted)
+    from app.services.evidence import evidence
+    return evidence(skills, text, tags)['value']
 
 
 def combine(scores, priorities, title):
     order = dict.fromkeys([*(priorities or []), *scores])
-    active = [key for key in order if scores.get(key) is not None]
-    matched = [key for key in active if scores[key] > 0 and
+    active = [key for key in order if key in scores]
+    if all(scores[k] is None for k in active):
+        return None, []
+    matched = [key for key in active if scores[key] is not None and scores[key] > 0 and
                (key != 'experience' or scores[key] == 1)]
     if not active:
         return None, matched
     # Relative weights range from 2 to 1. Keep a meaningful share for the last criterion.
     weights = {k: 1 + (len(active)-i-1)/max(1, len(active)-1) for i,k in enumerate(active)}
-    value = sum(scores[k]*weights[k] for k in active) / sum(weights.values())
+    value = sum((0.5 if scores[k] is None else scores[k])*weights[k] for k in active) / sum(weights.values())
     return round(15*title + 85*value), matched

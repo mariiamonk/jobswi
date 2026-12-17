@@ -1,5 +1,6 @@
+import { request } from '../../api/client'
 import { useData } from '../../shared/useData'
-import { useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import {
   MapPin,
   BriefcaseBusiness,
@@ -181,6 +182,14 @@ function JobText({ card, full = false }: { card: Card; full?: boolean }) {
   )
 }
 
+function observe(card: Card, event: string) {
+  if (card.ticket)
+    void request('/vacancies/observe', {
+      method: 'POST',
+      body: { event, ticket: card.ticket, position: card.position },
+    }).catch(() => {})
+}
+
 function Details({ card, preview }: { card: Card; preview: boolean }) {
   const { data, error, loading, reload } = useData<{
     description: string
@@ -193,6 +202,25 @@ function Details({ card, preview }: { card: Card; preview: boolean }) {
       {data?.archived && <strong>Вакансия в архиве</strong>}
       {card.address && card.address !== card.area_name && (
         <p style={{ overflowWrap: 'anywhere' }}>{card.address}</p>
+      )}
+      {card.skill_info && (
+        <section style={{ overflowWrap: 'anywhere' }}>
+          {!!card.skill_info.matched.length && (
+            <p>
+              <b>В твоём профиле и вакансии</b> · {card.skill_info.matched.join(', ')}
+            </p>
+          )}
+          {!!card.skill_info.missing.length && (
+            <p>
+              <b>В требованиях, но не в профиле</b> · {card.skill_info.missing.join(', ')}
+            </p>
+          )}
+          {!!card.skill_info.optional.length && (
+            <p>
+              <b>Будет плюсом</b> · {card.skill_info.optional.join(', ')}
+            </p>
+          )}
+        </section>
       )}
       {loading ? (
         <p role="status">Загружаем полное описание…</p>
@@ -224,6 +252,27 @@ type Props = { preview: boolean; card: Card; decide: (choice: Decision) => void;
 export default function JobCard({ card, decide, saving, preview }: Props) {
   const start = useRef<{ x: number; y: number; id: number } | null>(null)
   const [delta, setDelta] = useState(0)
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!card.ticket || !root.current) return
+    let visible = false
+    const report = () => {
+      if (visible && document.visibilityState === 'visible') observe(card, 'shown')
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        visible = entry.intersectionRatio >= 0.5
+        report()
+      },
+      { threshold: 0.5 },
+    )
+    observer.observe(root.current)
+    document.addEventListener('visibilitychange', report)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', report)
+    }
+  }, [card])
   const [expanded, setExpanded] = useState(false)
   function down(e: PointerEvent<HTMLElement>) {
     if (
@@ -260,6 +309,7 @@ export default function JobCard({ card, decide, saving, preview }: Props) {
   return (
     <>
       <article
+        ref={root}
         className={'panel job' + (delta ? ' dragging' : '')}
         aria-label={card.name}
         onPointerDown={down}
@@ -283,11 +333,19 @@ export default function JobCard({ card, decide, saving, preview }: Props) {
             className="text-link"
             aria-haspopup="dialog"
             disabled={saving}
-            onClick={() => setExpanded(true)}
+            onClick={() => {
+              observe(card, 'details')
+              setExpanded(true)
+            }}
           >
             Подробнее <ChevronRight />
           </button>
-          <SourceLink url={card.url} />
+          <span
+            style={{ display: 'contents' }}
+            onClickCapture={() => observe(card, 'source_click')}
+          >
+            <SourceLink url={card.url} />
+          </span>
         </div>
       </article>
       {expanded && (
@@ -299,7 +357,12 @@ export default function JobCard({ card, decide, saving, preview }: Props) {
             <button className="btn dark" type="button" onClick={() => setExpanded(false)}>
               К карточке
             </button>
-            <SourceLink url={card.url} />
+            <span
+              style={{ display: 'contents' }}
+              onClickCapture={() => observe(card, 'source_click')}
+            >
+              <SourceLink url={card.url} />
+            </span>
           </div>
         </Modal>
       )}

@@ -472,3 +472,16 @@ def get_admin_audit_logs(
         page=page,
         per_page=per_page,
     )
+
+
+@router.get("/ranking")
+def ranking_stats(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
+    import time
+    from app.db.models import Exposure as E
+    stats = db.execute(select(
+        func.count(E.id), func.count(E.details), func.count(E.source_click),
+        func.count(E.id).filter(E.outcome == 'saved'),
+        func.count(E.id).filter(E.outcome == 'skipped'),
+        func.count(func.distinct(E.user_id))
+    ).where(E.shown >= int(time.time()) - 7*86400)).one()
+    return dict(zip(('shown','details','clicks','saved','skipped','users'), stats))

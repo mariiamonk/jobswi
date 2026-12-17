@@ -43,6 +43,10 @@ export type Vacancy = Salary & {
   employment: string | null
 }
 export type Card = Vacancy & {
+  ticket?: string
+  position?: number
+  refine?: boolean
+  skill_info?: { matched: string[]; missing: string[]; optional: string[] }
   address?: string
   salary_mode: string | null
   work_formats: { id: string; name: string }[]

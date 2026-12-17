@@ -1,3 +1,7 @@
+import time
+import uuid
+from app.db.models import JobContent
+from app.services import recommend, evidence
 from app.services import geo, ranking
 import re
 from html import unescape
@@ -68,8 +72,10 @@ def calculate_match(
     minimum: int | None,
     maximum: int | None,
     proximity: float | None = None,
-) -> tuple[int | None, list[str]]:
+    *, detail=None, snapshot=False,
+):
     scores = {}
+    text, actual_skills = "", set()
     actual = (item.get('experience') or {}).get('id')
     if preference.experience:
         scores['experience'] = ranking.experience_score(preference.experience, actual)
@@ -80,7 +86,7 @@ def calculate_match(
             str(station['station_id']) for station in get_metro(item)
             if station.get('station_id')
         }
-        scores['metro'] = proximity if proximity is not None else float(bool(wanted_metro & actual_metro))
+        scores['metro'] = proximity if proximity is not None else (float(bool(wanted_metro & actual_metro)) if actual_metro else None)
 
     skills = {skill.strip().casefold() for skill in preference.skills if skill.strip()}
     if skills:
@@ -95,7 +101,9 @@ def calculate_match(
             skill['name'].strip().casefold()
             for skill in (item.get('key_skills') or []) if skill.get('name')
         }
-        scores['skills'] = ranking.skills_score(skills, text, actual_skills)
+        if detail and detail.get('description'):
+            text = item['name'] + '\n' + detail['description']
+            actual_skills.update(detail['skills'])
 
     if minimum is not None or maximum is not None:
         salary = get_salary(item)
@@ -114,11 +122,11 @@ def calculate_match(
         old_schedule = (item.get('schedule') or {}).get('id')
         if not formats and old_schedule == 'remote':
             formats.add('REMOTE')
-        scores['work_format'] = float(preference.work_format in formats)
+        scores['work_format'] = float(preference.work_format in formats) if formats else None
 
     if preference.schedules:
         schedule = (item.get('schedule') or {}).get('id')
-        scores['schedule'] = float(schedule in preference.schedules)
+        scores['schedule'] = float(schedule in preference.schedules) if schedule else None
 
     if preference.employment_types:
         employment = (item.get('employment') or {}).get('id')
@@ -129,9 +137,11 @@ def calculate_match(
             matches = True
         if item.get('internship') and 'probation' in preference.employment_types:
             matches = True
-        scores['employment'] = float(matches)
+        scores['employment'] = float(matches) if employment or modern_employment or matches else None
 
-    return ranking.combine(scores, preference.priority_order, ranking.title_score(item['name'], preference))
+    title = evidence.direction(item['name'], preference) or ranking.title_score(item['name'], preference)
+    result = recommend.assess(scores, title, preference, text, actual_skills, bool(detail))
+    return result if snapshot else result[:2]
 
 
 def build_feed(
@@ -208,6 +218,10 @@ def build_feed(
         UserVacancy.user_id == preference.user_id,
         UserVacancy.vacancy_id.in_([vacancy.id for vacancy in vacancies]),
     )).all()) if vacancies else set()
+    batch_id = uuid.uuid4().hex
+    full = {row.vacancy_id: row.payload for row in db.scalars(select(JobContent).where(
+        JobContent.vacancy_id.in_([v.id for v in vacancies]), JobContent.fetched > time.time()-recommend.TTL
+    ))} if vacancies else {}
     cards = []
     wanted = get_ids(preference.metro_stations)
     catalogs = {}
@@ -226,7 +240,12 @@ def build_feed(
         location = geo.locate(address, catalogs.get(city, []), wanted, radius_m)
         location['address'] = address.get('raw') or ', '.join(
             str(address[k]) for k in ('city', 'street', 'building') if address.get(k))
-        score, matched = calculate_match(item, preference, minimum, maximum, location['factor'])
+        detail = full.get(vacancy.id)
+        if detail and detail['archived']:
+            excluded['archived'] += 1
+            continue
+        score, matched, features, summary = calculate_match(
+            item, preference, minimum, maximum, location['factor'], detail=detail, snapshot=True)
         salary = get_salary(item)
         snippet = item.get('snippet') or {}
         cards.append({
@@ -252,11 +271,16 @@ def build_feed(
             'key_skills': [skill['name'] for skill in (item.get('key_skills') or []) if skill.get('name')],
             'requirements': clean_text(snippet.get('requirement')),
             'responsibilities': clean_text(snippet.get('responsibility')),
-            'match_score': score,
+            'match_score': score, 'skill_info': summary, '_features': features,
             'matched_criteria': matched,
         })
 
     cards.sort(key=lambda card: card['match_score'] or 0, reverse=True)
+    for i, card in enumerate(cards):
+        features = card.pop('_features')
+        card['refine'] = i < 6 and not features['full'] and bool(preference.skills)
+        card['ticket'] = recommend.receipt(preference.user_id, preference.id, card['id'],
+                                            batch_id, features, card['refine'])
     stats = dict(scanned=scanned, returned=len(cards), pages=cursor-page, excluded=dict(excluded))
     logging.getLogger('uvicorn.error').info('feed %s partial=%s', stats, bool(warning))
     return {
