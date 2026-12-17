@@ -76,5 +76,5 @@ def locate(address, catalog, wanted, radius):
         if sid in wanted:
             result['selected'].append(row)
             if result['factor'] is None:
-                result['factor'] = 1 - 0.8*metres/radius if row['within'] else 0
+                result['factor'] = max(0.0, 1 - (metres/radius)**2)**2
     return result

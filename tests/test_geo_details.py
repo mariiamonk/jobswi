@@ -42,11 +42,14 @@ def test_geo_feed_and_details(client, verification_emails, monkeypatch):
     cards = client.get(url+'feed', headers=headers, params=params).json()['items']
     assert cards[0]['external_id'] == '2'
     assert cards[0]['match_score'] > cards[1]['match_score']
-    assert cards[0]['location']['nearby'][0]['distance_m'] == 111
+    assert 'location' not in cards[0] and 'coordinates' not in cards[0]
     assert client.get(url+'feed', headers=headers, params={**params,'radius_m':0}).status_code == 422
     details = url+str(cards[0]['id'])+'/details'
     monkeypatch.setattr(hh_service, 'get_vacancy', lambda key: {'description':'<p>А</p>'*500+'<li>Конец</li>'})
     text = client.get(details, headers=headers).json()['description']
     assert text.count('А') == 500 and text.endswith('• Конец')
     monkeypatch.setattr(hh_service, 'get_vacancy', lambda key: None)
+    assert client.get(details, headers=headers).json()['description'] == text
+    from app.services import recommend
+    monkeypatch.setattr(recommend, "TTL", 0)
     assert client.get(details, headers=headers).status_code == 404

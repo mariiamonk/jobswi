@@ -12,6 +12,7 @@ export type Preference = {
   id: number
   name: string | null
   position: string
+  focus?: string | null
   positions: string[]
   skills: string[]
   city_id: string | null
@@ -42,22 +43,12 @@ export type Vacancy = Salary & {
   schedule: string | null
   employment: string | null
 }
-type StationDistance = {
-  id: string
-  name: string
-  distance_m: number
-  line?: string
-  within: boolean
-}
 export type Card = Vacancy & {
-  location?: {
-    address: string
-    nearby: StationDistance[]
-    selected: StationDistance[]
-    radius_m: number
-    factor: number | null
-    coordinates: { lat: number; lng: number } | null
-  }
+  ticket?: string
+  position?: number
+  refine?: boolean
+  skill_info?: { matched: string[]; missing: string[]; optional: string[] }
+  address?: string
   salary_mode: string | null
   work_formats: { id: string; name: string }[]
   metro_stations: { station_id: string; station_name: string; hex_color?: string }[]
@@ -69,7 +60,13 @@ export type Card = Vacancy & {
   matched_criteria: string[]
 }
 export type Decision = 'saved' | 'skipped'
-export type Feed = { items: Card[]; has_more: boolean; next_page?: number; warning?: string }
+export type Feed = {
+  check_first?: boolean
+  items: Card[]
+  has_more: boolean
+  next_page?: number
+  warning?: string
+}
 export type Status =
   'saved' | 'planned' | 'applied' | 'waiting' | 'interview' | 'rejected' | 'offer'
 export type Favorite = Vacancy & { is_open: boolean | null; status: Status; saved_at: string }

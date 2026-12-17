@@ -105,7 +105,7 @@ export default function ProfilePage() {
         method: 'PATCH',
         body: { is_active: !item.is_active },
       })
-      notify(item.is_active ? 'Поиск приостановлен' : 'Поиск снова активен')
+      notify(item.is_active ? 'Поиск приостановлен. Настройки сохранены.' : 'Поиск снова активен')
       reload()
     } catch (err) {
       notify(messageOf(err), true)
@@ -163,7 +163,7 @@ export default function ProfilePage() {
                     .join(' · ')}
                 </p>
                 {item.metro_stations.length > 0 && (
-                  <p>Метро · {item.metro_stations.map((s) => s.name).join(', ')}</p>
+                  <p>Метро · {[...new Set(item.metro_stations.map((s) => s.name))].join(', ')}</p>
                 )}
                 {item.skills.length > 0 && (
                   <div className="chips">
@@ -192,7 +192,11 @@ export default function ProfilePage() {
                   <button
                     type="button"
                     className="icon-btn"
-                    title={item.is_active ? 'Приостановить' : 'Возобновить'}
+                    title={
+                      item.is_active
+                        ? 'Скрыть поиск из ленты, сохранив настройки'
+                        : 'Вернуть поиск в ленту'
+                    }
                     aria-label={item.is_active ? 'Приостановить поиск' : 'Возобновить поиск'}
                     disabled={pending}
                     onClick={() => toggle(item)}

@@ -28,6 +28,49 @@ const states = {
   hidden: 'Скрытые',
 }
 
+function RankingStats() {
+  const { data, error, reload } = useData<Record<string, number>>('/admin/ranking')
+  if (error) return <Problem text={error} retry={reload} />
+  if (!data) return <Loading>Загружаем статистику ленты…</Loading>
+  const percent = (n: number) =>
+    data.shown ? Math.round((1000 * n) / data.shown) / 10 + ' %' : '—'
+  return (
+    <details className="panel" style={{ padding: '1rem', marginBlock: '1rem' }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 700 }}>
+        Лента за 7 дней · {data.shown} показов
+      </summary>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))',
+          gap: '1rem',
+          marginBlock: '1rem',
+        }}
+      >
+        {Object.entries({
+          users: 'Пользователи',
+          details: 'Открыли описание',
+          clicks: 'К источнику',
+          saved: 'Сохранили',
+          skipped: 'Пропустили',
+        }).map(([k, label]) => (
+          <div key={k}>
+            {label}
+            <br />
+            <b>{data[k]}</b> {k !== 'users' && <small>· {percent(data[k])}</small>}
+          </div>
+        ))}
+      </div>
+      <small>
+        Доли рассчитаны от показов. Одна карточка может участвовать в нескольких действиях.
+      </small>
+      <button type="button" className="text-link" onClick={reload}>
+        Обновить показатели
+      </button>
+    </details>
+  )
+}
+
 function Dashboard({ stats: s }: { stats: Stats }) {
   return (
     <section className="metrics admin-stats" aria-label="Статистика">
@@ -147,6 +190,7 @@ export default function AdminPage() {
       ) : (
         <Loading>Загружаем статистику…</Loading>
       )}
+      <RankingStats />
       <section className="panel control">
         <nav className="tabs" aria-label="Разделы управления">
           {(Object.keys(tabs) as Section[]).map((id) => (

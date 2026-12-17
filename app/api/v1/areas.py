@@ -36,7 +36,10 @@ def get_metro(
     """Возвращает станции метро выбранного города."""
 
     try:
-        return get_metro_stations(city_id)
+        return [
+            {key: value for key, value in station.items() if key not in {"lat", "lng"}}
+            for station in get_metro_stations(city_id)
+        ]
 
     except HHServiceError as error:
         raise HTTPException(

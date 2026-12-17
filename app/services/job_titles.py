@@ -1,30 +1,11 @@
 import re
 import unicodedata
 
-GROUPS = (
-    ('ML', 'Machine Learning', 'Машинное обучение'),
-    ('DS', 'Data Scientist', 'Data Science', 'Специалист по данным'),
-    ('ML Engineer', 'Machine Learning Engineer', 'ML инженер', 'Инженер машинного обучения', 'MLE'),
-    ('Data Analyst', 'Аналитик данных', 'Аналитик по данным', 'DA'),
-    ('Business Analyst', 'Бизнес аналитик', 'BA'),
-    ('System Analyst', 'Systems Analyst', 'Системный аналитик'),
-    ('Product Analyst', 'Продуктовый аналитик'),
-    ('Data Engineer', 'Инженер данных', 'Дата инженер'),
-    ('BI Analyst', 'BI аналитик', 'Business Intelligence Analyst'),
-    ('QA', 'Тестировщик', 'Инженер по тестированию', 'Quality Assurance'),
-    ('Product Manager', 'Менеджер продукта', 'Менеджер по продукту'),
-    ('Project Manager', 'Менеджер проектов', 'Руководитель проекта'),
-    ('DevOps', 'Девопс'),
-    ('Бухгалтер', 'Accountant'),
-    ('Рекрутер', 'Recruiter'),
-    ('Sales Manager', 'Менеджер по продажам'),
-    ('Software Engineer', 'Software Developer', 'Разработчик ПО', 'Программист'),
-    *((f'{lang} Developer', f'{lang} Dev', f'{lang} разработчик',
-       f'Разработчик {lang}', f'{lang} Engineer', f'Программист {lang}')
-      for lang in ('Python', 'Java', 'C++', 'C#', '.NET', 'Go', 'PHP', 'Frontend', 'Backend', 'Fullstack')),
-    ('JS', 'JavaScript'), ('TS', 'TypeScript'),
-    ('Frontend', 'Front End', 'Фронтенд'), ('Backend', 'Back End', 'Бэкенд', 'Бекенд'),
-)
+import json
+from pathlib import Path
+
+# Optional query expansion for the upstream keyword API. Never a role classifier.
+GROUPS = json.loads(Path(__file__).with_name('search_aliases.json').read_text(encoding='utf-8'))
 
 
 def normalize(value):

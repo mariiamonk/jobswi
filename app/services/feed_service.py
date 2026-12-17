@@ -1,4 +1,9 @@
-from app.services import geo
+from app.services import semantic
+import time
+import uuid
+from app.db.models import JobContent
+from app.services import recommend
+from app.services import geo, ranking
 import re
 from html import unescape
 
@@ -13,13 +18,6 @@ from app.services.job_titles import get_title_terms, title_matches
 import logging
 from collections import Counter
 from app.services.vacancy_service import save_vacancies
-
-
-# Обязательные условия проверяются отдельно от оценки.
-CRITERIA = [
-    'metro', 'skills', 'salary',
-    'work_format', 'schedule', 'employment',
-]
 
 
 def clean_text(value: str | None) -> str:
@@ -69,22 +67,19 @@ def build_title_query(terms: list[str]) -> str:
     return f'NAME:({query})'
 
 
-def experience_matches(item: dict, experience: str | None) -> bool:
-    """Если категория опыта задана, она должна совпадать."""
-
-    if not experience:
-        return True
-    return (item.get('experience') or {}).get('id') == experience
-
-
 def calculate_match(
     item: dict,
     preference: SearchPreference,
     minimum: int | None,
     maximum: int | None,
     proximity: float | None = None,
-) -> tuple[int | None, list[str]]:
+    *, detail=None, snapshot=False,
+):
     scores = {}
+    text, actual_skills = "", set()
+    actual = (item.get('experience') or {}).get('id')
+    if preference.experience:
+        scores['experience'] = ranking.experience_score(preference.experience, actual)
 
     wanted_metro = get_ids(preference.metro_stations)
     if wanted_metro:
@@ -92,7 +87,7 @@ def calculate_match(
             str(station['station_id']) for station in get_metro(item)
             if station.get('station_id')
         }
-        scores['metro'] = proximity if proximity is not None else float(bool(wanted_metro & actual_metro))
+        scores['metro'] = proximity if proximity is not None else (float(bool(wanted_metro & actual_metro)) if actual_metro else None)
 
     skills = {skill.strip().casefold() for skill in preference.skills if skill.strip()}
     if skills:
@@ -107,13 +102,9 @@ def calculate_match(
             skill['name'].strip().casefold()
             for skill in (item.get('key_skills') or []) if skill.get('name')
         }
-        matched = 0
-        for skill in skills:
-            if skill in actual_skills or re.search(
-                rf'(?<!\w){re.escape(skill)}(?!\w)', text,
-            ):
-                matched += 1
-        scores['skills'] = matched / len(skills)
+        if detail and detail.get('description'):
+            text = item['name'] + '\n' + detail['description']
+            actual_skills.update(detail['skills'])
 
     if minimum is not None or maximum is not None:
         salary = get_salary(item)
@@ -132,11 +123,11 @@ def calculate_match(
         old_schedule = (item.get('schedule') or {}).get('id')
         if not formats and old_schedule == 'remote':
             formats.add('REMOTE')
-        scores['work_format'] = float(preference.work_format in formats)
+        scores['work_format'] = float(preference.work_format in formats) if formats else None
 
     if preference.schedules:
         schedule = (item.get('schedule') or {}).get('id')
-        scores['schedule'] = float(schedule in preference.schedules)
+        scores['schedule'] = float(schedule in preference.schedules) if schedule else None
 
     if preference.employment_types:
         employment = (item.get('employment') or {}).get('id')
@@ -147,25 +138,11 @@ def calculate_match(
             matches = True
         if item.get('internship') and 'probation' in preference.employment_types:
             matches = True
-        scores['employment'] = float(matches)
+        scores['employment'] = float(matches) if employment or modern_employment or matches else None
 
-    # Не учитываем критерии, для которых пользователь не задал условия.
-    order = list(dict.fromkeys([*(preference.priority_order or []), *CRITERIA]))
-    active = [criterion for criterion in order if criterion in scores]
-    matched_criteria = [criterion for criterion in active if scores[criterion] > 0]
-    if preference.experience and experience_matches(item, preference.experience):
-        matched_criteria.append('experience')
-    if not active:
-        return None, matched_criteria
-
-    total = 0.0
-    max_total = 0
-    for index, criterion in enumerate(active):
-        weight = len(active) - index
-        total += weight * scores[criterion]
-        max_total += weight
-
-    return round(100 * total / max_total), matched_criteria
+    title = ranking.title_score(item['name'], preference)
+    result = recommend.assess(scores, title, preference, text, actual_skills, bool(detail))
+    return result if snapshot else result[:2]
 
 
 def build_feed(
@@ -178,12 +155,20 @@ def build_feed(
     pages_per_batch: int = 1,
     radius_m: int = 1500,
 ) -> dict:
+    started = time.monotonic()
     terms = get_title_terms(preference)
     query = build_title_query(terms)
     if not query:
         return {'items': [], 'page': page, 'per_page': per_page, 'has_more': False}
 
+    # Broaden the provider query using only the supplied skills, never the private focus text.
+    neural = semantic.model() is not None
+    ready = time.monotonic()
+    skills = [semantic.normalize(t)[:50] for t in (preference.skills or []) if semantic.normalize(t)]
+    if neural and preference.focus and len(skills) >= 2:
+        query = '(' + query + ') OR ("' + '" AND "'.join(skills[:2]) + '")'
     area = int(preference.city_id) if (preference.city_id or '').isdigit() else None
+    allowed = ranking.levels(preference.experience)
     candidates = {}
     excluded = Counter()
     scanned = 0
@@ -193,7 +178,7 @@ def build_feed(
     for _ in range(pages_per_batch):
         try:
             result = search_vacancies(text=query, area=area, page=cursor,
-                                      per_page=per_page, experience=preference.experience or None)
+                                      per_page=per_page, experience=allowed)
         except HHServiceError as exc:
             if cursor == page:
                 raise
@@ -208,9 +193,9 @@ def build_feed(
                 excluded['archived'] += 1
             elif not salary_matches(get_salary(item), minimum, maximum):
                 excluded['salary'] += 1
-            elif not title_matches(item['name'], terms):
+            elif not neural and not title_matches(item['name'], terms):
                 excluded['title'] += 1
-            elif not experience_matches(item, preference.experience):
+            elif allowed and (item.get('experience') or {}).get('id') not in allowed:
                 excluded['experience'] += 1
             elif str(item['id']) in candidates:
                 excluded['duplicate'] += 1
@@ -220,6 +205,7 @@ def build_feed(
         if not more:
             break
 
+    fetched = time.monotonic()
     items_to_save = []
     for item in candidates.values():
         snippet = item.get('snippet') or {}
@@ -241,6 +227,19 @@ def build_feed(
         UserVacancy.user_id == preference.user_id,
         UserVacancy.vacancy_id.in_([vacancy.id for vacancy in vacancies]),
     )).all()) if vacancies else set()
+    batch_id = uuid.uuid4().hex
+    full = {row.vacancy_id: row.payload for row in db.scalars(select(JobContent).where(
+        JobContent.vacancy_id.in_([v.id for v in vacancies]), JobContent.fetched > time.time()-recommend.TTL
+    ))} if vacancies else {}
+    docs = {}
+    for key, row in candidates.items():
+        local = saved.get(key)
+        if local and local.id not in seen_ids:
+            detail = full.get(local.id)
+            docs[key] = (row['name'], semantic.document(row, detail), bool(detail))
+    before_encoding = time.monotonic()
+    comparisons = semantic.compare(preference, docs)
+    encoded = time.monotonic()
     cards = []
     wanted = get_ids(preference.metro_stations)
     catalogs = {}
@@ -252,14 +251,30 @@ def build_feed(
         if vacancy.id in seen_ids:
             excluded['seen'] += 1
             continue
+        similarity = comparisons[external_id]
+        direct = title_matches(item['name'], terms)
+        if not direct and not (similarity['role'] is not None and
+                               (similarity['role'] >= .65 or
+                                (similarity['role'] >= .42 and similarity['affinity'] >= .55))):
+            excluded['title'] += 1
+            continue
+        if similarity['reject']:
+            excluded['context'] += 1
+            continue
         address = item.get('address') or {}
         city = str(area or (item.get('area') or {}).get('id') or '')
-        if geo.point(address) and city and city not in catalogs and len(catalogs) < 3:
+        if wanted and geo.point(address) and city and city not in catalogs and len(catalogs) < 3:
             catalogs[city] = geo.stations(city)
         location = geo.locate(address, catalogs.get(city, []), wanted, radius_m)
         location['address'] = address.get('raw') or ', '.join(
             str(address[k]) for k in ('city', 'street', 'building') if address.get(k))
-        score, matched = calculate_match(item, preference, minimum, maximum, location['factor'])
+        detail = full.get(vacancy.id)
+        if detail and detail['archived']:
+            excluded['archived'] += 1
+            continue
+        score, matched, features, summary = calculate_match(
+            item, preference, minimum, maximum, location['factor'], detail=detail, snapshot=True)
+        score = semantic.apply(features, similarity)
         salary = get_salary(item)
         snippet = item.get('snippet') or {}
         cards.append({
@@ -278,22 +293,33 @@ def build_feed(
             'employment': vacancy.employment,
             'schedule': vacancy.schedule,
             'work_formats': item.get('work_format') or [],
-            'metro_stations': get_metro(item),
-            'location': location,
+            'metro_stations': [{k: s.get(k) for k in ('station_id', 'station_name', 'hex_color')}
+                               for s in get_metro(item)],
+            'address': location['address'],
             'description': vacancy.description,
             'key_skills': [skill['name'] for skill in (item.get('key_skills') or []) if skill.get('name')],
             'requirements': clean_text(snippet.get('requirement')),
             'responsibilities': clean_text(snippet.get('responsibility')),
-            'match_score': score,
+            'match_score': score, 'skill_info': summary, '_features': features,
             'matched_criteria': matched,
         })
 
     cards.sort(key=lambda card: card['match_score'] or 0, reverse=True)
-    stats = dict(scanned=scanned, returned=len(cards), pages=cursor-page, excluded=dict(excluded))
+    for i, card in enumerate(cards):
+        features = card.pop('_features')
+        card['refine'] = i < 6 and not features['full'] and bool(preference.skills or preference.focus or neural)
+        card['ticket'] = recommend.receipt(preference.user_id, preference.id, card['id'],
+                                            batch_id, features, card['refine'])
+    mode = next(iter(comparisons.values()))['mode'] if comparisons else ('minilm' if neural else 'lexical')
+    stats = dict(search_mode=mode, scanned=scanned, returned=len(cards), pages=cursor-page, excluded=dict(excluded))
+    stats['ms'] = dict(model=round((ready-started)*1000), search=round((fetched-ready)*1000),
+                       vectors=round((encoded-before_encoding)*1000),
+                       total=round((time.monotonic()-started)*1000))
     logging.getLogger('uvicorn.error').info('feed %s partial=%s', stats, bool(warning))
     return {
         'items': cards,
         'diagnostics': stats,
+        'check_first': bool((preference.focus or '').strip()),
         'warning': warning,
         'next_page': cursor,
         'page': page,

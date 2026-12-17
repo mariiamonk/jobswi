@@ -859,3 +859,35 @@
     font-size: 14px;
   }
 }
+
+.cat-loader {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  min-height: clamp(245px, 56svh, 560px);
+}
+.cat-loader picture {
+  width: min(100%, 360px, 65svh);
+}
+.cat-loader img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.cat-loader h2 {
+  font-size: clamp(19px, 3vw, 26px);
+  letter-spacing: -.035em;
+  margin: 8px 0;
+}
+.cat-loader p {
+  color: var(--muted);
+  font-size: 14px;
+  max-width: 35ch;
+  min-height: 3em;
+  margin: 0;
+}
+@media (max-height: 540px) {
+  .cat-loader { min-height: 0; padding: 12px; }
+  .cat-loader picture { width: min(100%, 45svh); }
+}

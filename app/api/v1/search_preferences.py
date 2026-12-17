@@ -57,6 +57,7 @@ def create_search_preference(
         user_id=current_user.id,
         name=preference_data.name,
         position=preference_data.position.strip(),
+        focus=preference_data.focus,
         city_id=preference_data.city_id,
         city_name=preference_data.city_name,
         positions=preference_data.positions,

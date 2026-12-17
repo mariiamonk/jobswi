@@ -101,7 +101,7 @@ def search_vacancies(
     area: int | None = None,
     page: int = 0,
     per_page: int = 10,
-    experience: str | None = None,
+    experience: str | tuple[str, ...] | None = None,
 ) -> dict:
     """Ищет вакансии через API HeadHunter"""
 

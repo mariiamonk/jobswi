@@ -68,7 +68,7 @@ const cards: Card[] = [
     salary_from: 85000,
     salary_to: 115000,
     employer_name: 'Точка отсчёта',
-    work_formats: [{ id: 'ON_SITE', name: 'Офис' }],
+    work_formats: [{ id: 'ON_SITE', name: 'На месте работодателя' }],
     responsibilities:
       'Разрабатывать дашборды для бизнеса и проверять качество данных перед публикацией.',
     requirements: 'Опыт создания дашбордов в Power BI. Умение работать с таблицами.',

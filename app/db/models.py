@@ -132,6 +132,7 @@ class SearchPreference(Base):
     )
 
     position: Mapped[str] = mapped_column(String(150))
+    focus: Mapped[str | None] = mapped_column(String(400))
 
     city_id: Mapped[str | None] = mapped_column(
         String(50),
@@ -384,3 +385,26 @@ class AdminAuditLog(Base):
         nullable=False,
         index=True,
     )
+
+
+class JobContent(Base):
+    __tablename__ = "job_content"
+    vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="CASCADE"), primary_key=True)
+    payload: Mapped[dict] = mapped_column(JSON)
+    fetched: Mapped[int] = mapped_column(Integer)
+
+
+class Exposure(Base):
+    __tablename__ = "rank_exposures"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    vacancy_id: Mapped[int] = mapped_column(ForeignKey("vacancies.id", ondelete="CASCADE"))
+    profile_id: Mapped[int] = mapped_column(ForeignKey("search_preferences.id", ondelete="CASCADE"))
+    batch: Mapped[str] = mapped_column(String(32))
+    position: Mapped[int] = mapped_column(Integer)
+    features: Mapped[dict] = mapped_column(JSON)
+    shown: Mapped[int] = mapped_column(Integer, index=True)
+    details: Mapped[int | None] = mapped_column(Integer)
+    source_click: Mapped[int | None] = mapped_column(Integer)
+    outcome: Mapped[str | None] = mapped_column(String(8))
+    decided: Mapped[int | None] = mapped_column(Integer)

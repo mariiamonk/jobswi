@@ -82,7 +82,7 @@ def test_feed_filters_title_and_experience(client, verification_emails, monkeypa
 
     def fake_search(text, area, page, per_page, experience=None):
         assert area == 1
-        assert experience == 'noExperience'
+        assert experience == ('noExperience',)
         assert text == 'NAME:("ML" OR "Machine Learning" OR "Машинное обучение" OR "DS" OR "Data Scientist" OR "Data Science" OR "Специалист по данным")'
         return {'pages': 1, 'items': [
             vacancy('201', 'Junior Data Scientist', 'noExperience'),
@@ -91,6 +91,7 @@ def test_feed_filters_title_and_experience(client, verification_emails, monkeypa
             vacancy('204', 'HTML-разработчик', 'noExperience'),
             vacancy('205', 'Стажёр Machine Learning', 'noExperience'),
             vacancy('206', 'ML Engineer', None),
+            vacancy('207', 'ML Engineer', 'between1And3'),
         ]}
 
     monkeypatch.setattr(feed_service, 'search_vacancies', fake_search)
@@ -99,11 +100,11 @@ def test_feed_filters_title_and_experience(client, verification_emails, monkeypa
     assert response.status_code == 200
     cards = response.json()['items']
     assert [card['external_id'] for card in cards] == ['201', '205']
-    assert cards[0]['match_score'] == 100
+    assert cards[0]['match_score'] == 98
     assert 'experience' in cards[0]['matched_criteria']
 
 
-def test_experience_does_not_inflate_match_score():
+def test_experience_priority_affects_match_score():
     from app.db.models import SearchPreference
 
     preference = SearchPreference(
@@ -114,7 +115,7 @@ def test_experience_does_not_inflate_match_score():
     item = {'name': 'ML Engineer', 'experience': {'id': 'noExperience'},
             'snippet': {'requirement': 'Python'}}
     score, matched = feed_service.calculate_match(item, preference, None, None)
-    assert score == 50
+    assert score == 85
     assert 'experience' in matched
 
 

@@ -3,12 +3,34 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Heart, SlidersHorizontal, X, RotateCcw } from 'lucide-react'
 import { useWorkspace } from '../shared/hooks'
 import { useData } from '../shared/useData'
-import { Empty, Loading, Modal, Problem } from '../components/UI'
+import { Empty, Modal, Problem } from '../components/UI'
 import type { Preference, Decision } from '../api/types'
 import { resetDemo } from '../features/feed/demo'
 import { useFeed, type Filters } from '../features/feed/useFeed'
 import FilterForm, { type ProfileChoice } from '../features/feed/FilterForm'
 import JobCard, { Matches } from '../features/feed/JobCard'
+
+function CatLoader() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 7000)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return (
+    <div className="panel cat-loader" role="status" aria-live="polite">
+      <picture aria-hidden="true">
+        <source media="(prefers-reduced-motion: reduce)" srcSet="/jobswi-run.png" />
+        <img src="/jobswi-run.gif" alt="" width="480" height="255" />
+      </picture>
+      <h2>Подбираем вакансии…</h2>
+      <p>
+        {slow
+          ? 'Поиск занимает чуть больше времени. Можно подождать здесь.'
+          : 'Кот уже в пути за твоей подборкой.'}
+      </p>
+    </div>
+  )
+}
 
 const examples = [{ id: 1, name: 'Аналитика данных', position: 'Аналитик' }]
 export default function SearchPage() {
@@ -20,7 +42,7 @@ export default function SearchPage() {
   const [range, setRange] = useState({ min: '', max: '', radius: 1500 })
   const profiles = preview ? examples : (data?.filter((p) => p.is_active) ?? [])
   const selected = profiles.find((p) => String(p.id) === params.get('profile')) || profiles[0]
-  if (loading) return <Loading>Загружаем поиски…</Loading>
+  if (loading) return <CatLoader />
   if (error) return <Problem text={error} retry={reload} />
   if (!selected)
     return (
@@ -156,9 +178,7 @@ function Deck({ profiles, initial, preview, range, setFilters }: DeckProps) {
             {card && [card.name, card.employer_name].filter(Boolean).join(', ')}
           </span>
           {!batch ? (
-            <div className="panel">
-              <Loading>Подбираем вакансии…</Loading>
-            </div>
+            <CatLoader />
           ) : batch.error ? (
             <Problem text={batch.error} retry={() => next(batch.next)} />
           ) : card ? (
