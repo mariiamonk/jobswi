@@ -1,0 +1,187 @@
+[
+  [
+    "ML",
+    "Machine Learning",
+    "Машинное обучение"
+  ],
+  [
+    "DS",
+    "Data Scientist",
+    "Data Science",
+    "Специалист по данным"
+  ],
+  [
+    "ML Engineer",
+    "Machine Learning Engineer",
+    "ML инженер",
+    "Инженер машинного обучения",
+    "MLE"
+  ],
+  [
+    "Data Analyst",
+    "Аналитик данных",
+    "Аналитик по данным",
+    "DA"
+  ],
+  [
+    "Business Analyst",
+    "Бизнес аналитик",
+    "BA"
+  ],
+  [
+    "System Analyst",
+    "Systems Analyst",
+    "Системный аналитик"
+  ],
+  [
+    "Product Analyst",
+    "Продуктовый аналитик"
+  ],
+  [
+    "Data Engineer",
+    "Инженер данных",
+    "Дата инженер"
+  ],
+  [
+    "BI Analyst",
+    "BI аналитик",
+    "Business Intelligence Analyst"
+  ],
+  [
+    "QA",
+    "Тестировщик",
+    "Инженер по тестированию",
+    "Quality Assurance"
+  ],
+  [
+    "Product Manager",
+    "Менеджер продукта",
+    "Менеджер по продукту"
+  ],
+  [
+    "Project Manager",
+    "Менеджер проектов",
+    "Руководитель проекта"
+  ],
+  [
+    "DevOps",
+    "Девопс"
+  ],
+  [
+    "Бухгалтер",
+    "Accountant"
+  ],
+  [
+    "Рекрутер",
+    "Recruiter"
+  ],
+  [
+    "Sales Manager",
+    "Менеджер по продажам"
+  ],
+  [
+    "Software Engineer",
+    "Software Developer",
+    "Разработчик ПО",
+    "Программист"
+  ],
+  [
+    "Python Developer",
+    "Python Dev",
+    "Python разработчик",
+    "Разработчик Python",
+    "Python Engineer",
+    "Программист Python"
+  ],
+  [
+    "Java Developer",
+    "Java Dev",
+    "Java разработчик",
+    "Разработчик Java",
+    "Java Engineer",
+    "Программист Java"
+  ],
+  [
+    "C++ Developer",
+    "C++ Dev",
+    "C++ разработчик",
+    "Разработчик C++",
+    "C++ Engineer",
+    "Программист C++"
+  ],
+  [
+    "C# Developer",
+    "C# Dev",
+    "C# разработчик",
+    "Разработчик C#",
+    "C# Engineer",
+    "Программист C#"
+  ],
+  [
+    ".NET Developer",
+    ".NET Dev",
+    ".NET разработчик",
+    "Разработчик .NET",
+    ".NET Engineer",
+    "Программист .NET"
+  ],
+  [
+    "Go Developer",
+    "Go Dev",
+    "Go разработчик",
+    "Разработчик Go",
+    "Go Engineer",
+    "Программист Go"
+  ],
+  [
+    "PHP Developer",
+    "PHP Dev",
+    "PHP разработчик",
+    "Разработчик PHP",
+    "PHP Engineer",
+    "Программист PHP"
+  ],
+  [
+    "Frontend Developer",
+    "Frontend Dev",
+    "Frontend разработчик",
+    "Разработчик Frontend",
+    "Frontend Engineer",
+    "Программист Frontend"
+  ],
+  [
+    "Backend Developer",
+    "Backend Dev",
+    "Backend разработчик",
+    "Разработчик Backend",
+    "Backend Engineer",
+    "Программист Backend"
+  ],
+  [
+    "Fullstack Developer",
+    "Fullstack Dev",
+    "Fullstack разработчик",
+    "Разработчик Fullstack",
+    "Fullstack Engineer",
+    "Программист Fullstack"
+  ],
+  [
+    "JS",
+    "JavaScript"
+  ],
+  [
+    "TS",
+    "TypeScript"
+  ],
+  [
+    "Frontend",
+    "Front End",
+    "Фронтенд"
+  ],
+  [
+    "Backend",
+    "Back End",
+    "Бэкенд",
+    "Бекенд"
+  ]
+]

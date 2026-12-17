@@ -1,7 +1,8 @@
+from app.services import semantic
 import time
 import uuid
 from app.db.models import JobContent
-from app.services import recommend, evidence
+from app.services import recommend
 from app.services import geo, ranking
 import re
 from html import unescape
@@ -139,7 +140,7 @@ def calculate_match(
             matches = True
         scores['employment'] = float(matches) if employment or modern_employment or matches else None
 
-    title = evidence.direction(item['name'], preference) or ranking.title_score(item['name'], preference)
+    title = ranking.title_score(item['name'], preference)
     result = recommend.assess(scores, title, preference, text, actual_skills, bool(detail))
     return result if snapshot else result[:2]
 
@@ -159,6 +160,11 @@ def build_feed(
     if not query:
         return {'items': [], 'page': page, 'per_page': per_page, 'has_more': False}
 
+    # Broaden the provider query using only the supplied skills, never the private focus text.
+    neural = semantic.model() is not None
+    skills = [semantic.normalize(t)[:50] for t in (preference.skills or []) if semantic.normalize(t)]
+    if neural and preference.focus and len(skills) >= 2:
+        query = '(' + query + ') OR ("' + '" AND "'.join(skills[:2]) + '")'
     area = int(preference.city_id) if (preference.city_id or '').isdigit() else None
     allowed = ranking.levels(preference.experience)
     candidates = {}
@@ -185,7 +191,7 @@ def build_feed(
                 excluded['archived'] += 1
             elif not salary_matches(get_salary(item), minimum, maximum):
                 excluded['salary'] += 1
-            elif not title_matches(item['name'], terms):
+            elif not neural and not title_matches(item['name'], terms):
                 excluded['title'] += 1
             elif allowed and (item.get('experience') or {}).get('id') not in allowed:
                 excluded['experience'] += 1
@@ -222,6 +228,13 @@ def build_feed(
     full = {row.vacancy_id: row.payload for row in db.scalars(select(JobContent).where(
         JobContent.vacancy_id.in_([v.id for v in vacancies]), JobContent.fetched > time.time()-recommend.TTL
     ))} if vacancies else {}
+    docs = {}
+    for key, row in candidates.items():
+        local = saved.get(key)
+        if local and local.id not in seen_ids:
+            detail = full.get(local.id)
+            docs[key] = (row['name'], semantic.document(row, detail), bool(detail))
+    comparisons = semantic.compare(preference, docs)
     cards = []
     wanted = get_ids(preference.metro_stations)
     catalogs = {}
@@ -232,6 +245,16 @@ def build_feed(
             continue
         if vacancy.id in seen_ids:
             excluded['seen'] += 1
+            continue
+        similarity = comparisons[external_id]
+        direct = title_matches(item['name'], terms)
+        if not direct and not (similarity['role'] is not None and
+                               (similarity['role'] >= .65 or
+                                (similarity['role'] >= .42 and similarity['affinity'] >= .55))):
+            excluded['title'] += 1
+            continue
+        if similarity['reject']:
+            excluded['context'] += 1
             continue
         address = item.get('address') or {}
         city = str(area or (item.get('area') or {}).get('id') or '')
@@ -246,6 +269,7 @@ def build_feed(
             continue
         score, matched, features, summary = calculate_match(
             item, preference, minimum, maximum, location['factor'], detail=detail, snapshot=True)
+        score = semantic.apply(features, similarity)
         salary = get_salary(item)
         snippet = item.get('snippet') or {}
         cards.append({
@@ -278,14 +302,16 @@ def build_feed(
     cards.sort(key=lambda card: card['match_score'] or 0, reverse=True)
     for i, card in enumerate(cards):
         features = card.pop('_features')
-        card['refine'] = i < 6 and not features['full'] and bool(preference.skills)
+        card['refine'] = i < 6 and not features['full'] and bool(preference.skills or preference.focus or neural)
         card['ticket'] = recommend.receipt(preference.user_id, preference.id, card['id'],
                                             batch_id, features, card['refine'])
-    stats = dict(scanned=scanned, returned=len(cards), pages=cursor-page, excluded=dict(excluded))
+    mode = next(iter(comparisons.values()))['mode'] if comparisons else ('minilm' if neural else 'lexical')
+    stats = dict(search_mode=mode, scanned=scanned, returned=len(cards), pages=cursor-page, excluded=dict(excluded))
     logging.getLogger('uvicorn.error').info('feed %s partial=%s', stats, bool(warning))
     return {
         'items': cards,
         'diagnostics': stats,
+        'check_first': bool((preference.focus or '').strip()),
         'warning': warning,
         'next_page': cursor,
         'page': page,

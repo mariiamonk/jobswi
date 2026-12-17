@@ -132,6 +132,7 @@ class SearchPreference(Base):
     )
 
     position: Mapped[str] = mapped_column(String(150))
+    focus: Mapped[str | None] = mapped_column(String(400))
 
     city_id: Mapped[str | None] = mapped_column(
         String(50),

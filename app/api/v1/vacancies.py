@@ -1,3 +1,4 @@
+from app.services import semantic
 from app.services import recommend
 from pydantic import Field
 from typing import Literal
@@ -355,5 +356,9 @@ def refine(data: Refinement, user: User = Depends(get_current_user), db: Session
     old = payload["features"]
     score, matched, features, summary = recommend.assess(
         old["criteria"], old["title"], pref, vacancy.name+"\n"+detail["description"], detail["skills"], True)
+    info = semantic.compare(pref, {vid:(vacancy.name, semantic.document({},detail), True)})[vid]
+    if info['reject']:
+        return {'irrelevant': True}
+    score = semantic.apply(features, info)
     return dict(match_score=score, matched_criteria=matched, skill_info=summary, refine=False,
                 ticket=recommend.receipt(uid, pref.id, vid, payload["batch"], features, False))

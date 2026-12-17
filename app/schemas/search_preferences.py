@@ -20,6 +20,7 @@ class SearchPreferenceCreate(BaseModel):
     city_id: str | None = Field(default=None, max_length=50)
     city_name: str | None = Field(default=None, max_length=150)
 
+    focus: str | None = Field(default=None, max_length=400)
     positions: list[str] = Field(default_factory=list)
     skills: list[str] = Field(default_factory=list)
     metro_stations: list[dict[str, object]] = Field(default_factory=list)
@@ -66,6 +67,7 @@ class SearchPreferenceUpdate(BaseModel):
     city_id: str | None = Field(default=None, max_length=50)
     city_name: str | None = Field(default=None, max_length=150)
 
+    focus: str | None = Field(default=None, max_length=400)
     positions: list[str] = Field(default_factory=list)
     skills: list[str] = Field(default_factory=list)
     metro_stations: list[dict[str, object]] = Field(default_factory=list)
@@ -124,6 +126,7 @@ class SearchPreferenceResponse(BaseModel):
     city_id: str | None
     city_name: str | None
 
+    focus: str | None = Field(default=None, max_length=400)
     positions: list[str]
     skills: list[str]
     metro_stations: list[dict[str, object]]

@@ -144,6 +144,7 @@ export default function PreferenceEditor({ item, onClose, onSaved }: Props) {
     const body = {
       name: field('name') || null,
       position,
+      focus: field('focus').trim() || null,
       positions: [...new Set([position, ...split(field('positions'))])],
       skills: split(field('skills')),
       city_id: city.id || null,
@@ -192,6 +193,28 @@ export default function PreferenceEditor({ item, onClose, onSaved }: Props) {
               placeholder="Data Analyst, продуктовый аналитик"
             />
             <small>Раздели названия запятыми.</small>
+          </label>
+          <label>
+            Чем хочу заниматься
+            <textarea
+              name="focus"
+              defaultValue={item?.focus ?? ''}
+              rows={3}
+              maxLength={400}
+              style={{
+                font: 'inherit',
+                padding: '12px',
+                border: '1px solid #ccc',
+                borderRadius: 14,
+                width: '100%',
+                resize: 'vertical',
+              }}
+              placeholder="Например, консультировать покупателей, подбирать товары и работать на кассе"
+            />
+            <small>
+              Необязательно. Опиши задачи и сферу, особенно если должность звучит широко. Личные
+              данные не нужны.
+            </small>
           </label>
           <label>
             Название поиска

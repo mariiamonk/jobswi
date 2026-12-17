@@ -1,4 +1,3 @@
-from types import SimpleNamespace
 import pytest
 from app.services import evidence, hh_service, feed_service, ranking
 from app.db.models import Exposure
@@ -16,12 +15,6 @@ def test_two_directions_and_modality():
     assert evidence.evidence(['SQL'], 'MySQL', [])['value'] == 0
     assert evidence.evidence(['SQL'], '', [])['value'] is None
     assert ranking.combine({'skills':None}, [], 1) == (None, [])
-
-
-def test_direction():
-    pref = SimpleNamespace(position='ML',positions=['Аналитик'])
-    assert evidence.direction('Бизнес-аналитик',pref) < evidence.direction('Аналитик данных',pref)
-    assert evidence.direction('ML Engineer',pref) is None
 
 
 def test_feedback_and_refinement(client, verification_emails, monkeypatch, test_database):

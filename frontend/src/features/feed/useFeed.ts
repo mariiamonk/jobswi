@@ -38,20 +38,40 @@ export function useFeed(filters: Filters, preview: boolean) {
         const data = await request<Feed>('/vacancies/feed?' + params, { signal })
         if (signal.aborted) return
         if (data.warning) notify(data.warning, true)
+        // With an explicit focus, check one leading candidate before it becomes visible.
+        const first = data.items[0]
+        if (data.check_first && first?.refine && first.ticket) {
+          try {
+            const checked = await request<
+              Partial<Card> & { archived?: boolean; irrelevant?: boolean }
+            >('/vacancies/refine', {
+              method: 'POST',
+              body: { ticket: first.ticket },
+              signal,
+            })
+            if (signal.aborted) return
+            if (checked.archived || checked.irrelevant) data.items.shift()
+            else {
+              data.items[0] = { ...first, ...checked, refine: false }
+              data.items.sort((a, b) => (b.match_score ?? -1) - (a.match_score ?? -1))
+            }
+          } catch {
+            if (signal.aborted) return
+          }
+        }
         const items = data.items.map((c, i) => ({ ...c, position: i + 1 }))
         setBatch({ items, more: data.has_more, next: data.next_page ?? page + 1 })
         // Enrich only the upcoming cards. Never replace the visible one.
         for (const candidate of items.slice(1, 6)) {
           if (signal.aborted || !candidate.refine || !candidate.ticket) continue
           try {
-            const update = await request<Partial<Card> & { archived?: boolean }>(
-              '/vacancies/refine',
-              {
-                method: 'POST',
-                body: { ticket: candidate.ticket },
-                signal,
-              },
-            )
+            const update = await request<
+              Partial<Card> & { archived?: boolean; irrelevant?: boolean }
+            >('/vacancies/refine', {
+              method: 'POST',
+              body: { ticket: candidate.ticket },
+              signal,
+            })
             if (signal.aborted) return
             setBatch((prev) => {
               if (!prev || !prev.items.slice(1).some((c) => c.ticket === candidate.ticket))
@@ -59,7 +79,9 @@ export function useFeed(filters: Filters, preview: boolean) {
               const head = prev.items[0]
               const tail = prev.items
                 .slice(1)
-                .filter((c) => !(update.archived && c.ticket === candidate.ticket))
+                .filter(
+                  (c) => !((update.archived || update.irrelevant) && c.ticket === candidate.ticket),
+                )
                 .map((c) => (c.ticket === candidate.ticket ? { ...c, ...update } : c))
                 .sort((a, b) => (b.match_score ?? -1) - (a.match_score ?? -1))
                 .map((c, i) => ({ ...c, position: (head.position ?? 1) + i + 1 }))

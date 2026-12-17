@@ -12,6 +12,7 @@ export type Preference = {
   id: number
   name: string | null
   position: string
+  focus?: string | null
   positions: string[]
   skills: string[]
   city_id: string | null
@@ -59,7 +60,13 @@ export type Card = Vacancy & {
   matched_criteria: string[]
 }
 export type Decision = 'saved' | 'skipped'
-export type Feed = { items: Card[]; has_more: boolean; next_page?: number; warning?: string }
+export type Feed = {
+  check_first?: boolean
+  items: Card[]
+  has_more: boolean
+  next_page?: number
+  warning?: string
+}
 export type Status =
   'saved' | 'planned' | 'applied' | 'waiting' | 'interview' | 'rejected' | 'offer'
 export type Favorite = Vacancy & { is_open: boolean | null; status: Status; saved_at: string }

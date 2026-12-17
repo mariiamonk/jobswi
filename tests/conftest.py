@@ -97,3 +97,11 @@ def password_reset_emails(monkeypatch):
     )
 
     return sent_emails
+
+
+@pytest.fixture(autouse=True)
+def offline_vectors(monkeypatch):
+    """Keep regular API tests reproducible with or without a locally installed model."""
+    from app.services import semantic
+    monkeypatch.setattr(semantic, 'model', lambda: None)
+    monkeypatch.setattr(semantic, '_cache', semantic.OrderedDict())
