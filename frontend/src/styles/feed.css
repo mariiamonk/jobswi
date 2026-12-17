@@ -1,0 +1,861 @@
+.feed-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(315px, 29vw, 372px);
+  gap: clamp(22px, 2.4vw, 36px);
+  align-items: start;
+}
+.feed-side {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.feed-side .panel {
+  padding: clamp(22px, 2vw, 28px);
+}
+.feed-side .panel > .text-link {
+  display: flex;
+  margin: 14px auto 0;
+}
+.session-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.session-count span {
+  height: 16px;
+  border-left: 1px solid #ccc9c4;
+  margin-inline: 6px;
+}
+.session-count b {
+  font-size: 17px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.salary-range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.salary-range + small {
+  display: block;
+  margin-top: 9px;
+}
+.filters .text-link {
+  margin-inline: auto;
+}
+.feed-side section:nth-child(2) {
+  background: var(--lavender);
+  border: none;
+  box-shadow: none;
+}
+.matches .chips,
+.matches p {
+  margin: 14px 0;
+}
+.matches .tag {
+  background: #ffffffb8;
+}
+.matches .tag svg {
+  width: 16px;
+  height: 16px;
+  color: var(--good);
+  stroke-width: 3;
+}
+.matches small {
+  display: block;
+  color: #544e60;
+}
+.matches p {
+  font-size: 14px;
+}
+/* Когда карточка загружена, лента занимает видимую часть окна.
+   Шапка и кнопки имеют естественную высоту. Остаток получает карточка. */
+.workspace:has(.job) {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--nav);
+}
+.workspace:has(.job) .bar {
+  flex: none;
+}
+.workspace:has(.job) .bar-inner {
+  min-height: calc(clamp(52px, 8dvh, 78px) + env(safe-area-inset-top));
+}
+.content:has(.job) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  padding-block: clamp(12px, 2.4dvh, 28px) clamp(10px, 2.2dvh, 26px);
+}
+.content:has(.job) > :not(.feed-grid) {
+  flex: none;
+}
+.content:has(.job) .feed-title {
+  margin-bottom: clamp(12px, 2.1dvh, 22px);
+}
+.feed-title h1 {
+  font-size: clamp(30px, 4.7dvh, 44px);
+}
+.feed-grid:has(.job) {
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  align-items: stretch;
+}
+.feed-grid:has(.job) .feed-side {
+  min-height: 0;
+  align-content: start;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-radius: var(--radius);
+}
+.deck {
+  min-width: 0;
+}
+.deck:has(.job) {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: clamp(10px, 1.8dvh, 18px);
+  max-height: 740px;
+}
+.swipe-clip {
+  container: card-slot / size;
+  min-height: 0;
+  min-width: 0;
+}
+.swipe-clip:has(.dragging) {
+  overflow: clip;
+  overflow-clip-margin: 8px;
+}
+.job {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  touch-action: pan-y pinch-zoom;
+  transition: transform 0.19s;
+  position: relative;
+  padding: clamp(18px, 4.2cqh, 32px) clamp(20px, 4.4cqw, 38px) 10px;
+}
+.job > :not(.job-info) {
+  flex: none;
+}
+.job.dragging {
+  transition: none;
+  user-select: none;
+  cursor: grabbing;
+}
+.drag-label {
+  position: absolute;
+  top: 42%;
+  z-index: 1;
+  border: 2px solid currentColor;
+  box-shadow: 0 4px 12px #1d1b2025;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 65px;
+  height: 65px;
+}
+.drag-label svg {
+  width: 34px;
+  height: 34px;
+}
+.drag-label.like {
+  left: 10%;
+  color: var(--accent);
+  background: var(--peach);
+}
+.drag-label.pass {
+  right: 10%;
+  background: var(--lavender);
+}
+.job-head,
+.employer,
+.job-meta,
+.job-meta > span,
+.employer small,
+.score,
+.pay,
+.decisions,
+.job-links {
+  display: flex;
+  align-items: center;
+}
+.job-head {
+  justify-content: space-between;
+  gap: 12px;
+}
+.employer {
+  gap: 12px;
+  font-size: 17px;
+  min-width: 0;
+}
+.employer > div {
+  min-width: 0;
+}
+.employer .avatar {
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+  font-size: 22px;
+}
+.employer small {
+  gap: 4px;
+  font-size: 14px;
+  margin-top: 3px;
+}
+.employer svg {
+  width: 15px;
+  height: 15px;
+}
+.score {
+  gap: 9px;
+  flex-direction: row-reverse;
+  flex-shrink: 0;
+}
+.score strong {
+  width: 60px;
+  height: 60px;
+  display: grid;
+  place-items: center;
+}
+.score strong,
+.score span {
+  border-radius: 50%;
+}
+.score span {
+  width: calc(100% - 9px);
+  height: calc(100% - 9px);
+  display: grid;
+  place-items: center;
+  background: white;
+  font-size: 16px;
+  letter-spacing: -0.04em;
+  font-weight: 800;
+}
+.score small {
+  font-weight: 700;
+}
+.job-title {
+  font-size: clamp(26px, 4.4cqw, 36px);
+  line-height: 1.16;
+}
+.job .job-title {
+  margin-top: clamp(10px, 3cqh, 20px);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pay {
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  line-height: 1.3;
+}
+.job .pay {
+  margin-top: 7px;
+}
+.pay b {
+  font-size: clamp(19px, 3cqw, 24px);
+  letter-spacing: -0.025em;
+}
+.job-meta {
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+.job-meta > span {
+  font-size: 14px;
+  gap: 6px;
+  color: #535057;
+  line-height: 1.4;
+  min-width: 0;
+}
+.job-meta svg {
+  width: 17px;
+  height: 17px;
+}
+.job .job-meta {
+  margin-top: clamp(10px, 2.8cqh, 18px);
+}
+.job .job-meta:empty {
+  display: none;
+}
+.job .job-meta > span {
+  max-width: calc(50% - 8px);
+}
+.job .employer b,
+.job .employer small span,
+.job .job-meta > span > span,
+.job .pay b,
+.job .pay small,
+.job .job-skills .tag {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.job .job-skills {
+  margin-top: clamp(8px, 2.6cqh, 17px);
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.job-skills strong {
+  flex: none;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--muted);
+}
+.job-info h3 {
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+.job-info p {
+  color: #504e56;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+.job-info section + section {
+  margin-top: 15px;
+}
+.job .job-info {
+  flex: 1;
+  min-height: 0;
+  container: excerpt / size;
+  margin-block: clamp(9px, 2.9cqh, 20px) 6px;
+}
+.job .job-info section {
+  display: none;
+}
+.job .job-info p {
+  font-size: clamp(14px, 3.8cqw, 16px);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-line-clamp: var(--lines, 1);
+  white-space: normal;
+  line-height: 1.45;
+}
+.job .job-info h3 {
+  font-size: clamp(14px, 4cqw, 17px);
+  line-height: 1.22;
+  margin-bottom: 4px;
+  display: none;
+}
+@container excerpt (min-height:25px) {
+  .job .job-info section:first-child {
+    display: block;
+  }
+}
+@container excerpt (min-height:49px) {
+  .job .job-info section {
+    --lines: 2;
+  }
+}
+@container excerpt (min-height:75px) {
+  .job .job-info h3 {
+    display: block;
+  }
+}
+@container excerpt (min-height:98px) {
+  .job .job-info section {
+    --lines: 3;
+  }
+}
+@container excerpt (min-height:122px) {
+  .job .job-info section {
+    --lines: 4;
+  }
+}
+@container excerpt (min-height:160px) {
+  .job .job-info section {
+    display: block;
+    --lines: 2;
+  }
+  .job .job-info section + section {
+    margin-top: 11px;
+  }
+  .job .job-info section:only-child {
+    --lines: 5;
+  }
+}
+@container excerpt (min-height:183px) {
+  .job .job-info section:first-child {
+    --lines: 3;
+  }
+}
+@container excerpt (min-height:208px) {
+  .job .job-info section {
+    --lines: 3;
+  }
+  .job .job-info section:only-child {
+    --lines: 7;
+  }
+}
+@container excerpt (min-height:255px) {
+  .job .job-info section {
+    --lines: 4;
+  }
+}
+.job-links {
+  justify-content: space-between;
+  gap: 12px;
+}
+.job .job-links {
+  border-top: 1px solid var(--border);
+  padding-top: 4px;
+}
+.job-links .text-link {
+  min-height: 44px;
+}
+.job-links a {
+  color: var(--accent);
+}
+.job-detail {
+  gap: 14px;
+}
+.job-detail .job-title {
+  font-size: clamp(22px, 5vw, 29px);
+}
+.job-detail .pay b {
+  font-size: 20px;
+}
+.job-detail .matches {
+  background: var(--lavender);
+  border-radius: 16px;
+  padding: 16px;
+}
+.job-detail .matches .chips {
+  margin: 10px 0;
+}
+.job-detail .matches .tag {
+  font-size: 12px;
+}
+.job-detail .tag {
+  max-width: 100%;
+  display: block;
+}
+.job-detail .matches .tag {
+  display: flex;
+}
+.job-detail .job-info {
+  margin-top: 5px;
+}
+.decisions {
+  gap: 12px;
+}
+.decisions .btn {
+  flex: 1;
+  min-height: clamp(46px, 6.6dvh, 58px);
+  font-size: 16px;
+  gap: 9px;
+}
+.decisions svg {
+  width: 21px;
+  height: 21px;
+}
+.mobile-filter {
+  display: none;
+}
+@media (max-width: 960px) {
+  .feed-grid {
+    grid-template-columns: minmax(0, 1fr) 278px;
+    gap: 16px;
+  }
+  .decisions .btn {
+    font-size: 15px;
+    min-height: 46px;
+    padding-inline: 12px;
+  }
+}
+@media (max-height: 810px) {
+  .feed-side {
+    gap: 12px;
+  }
+  .feed-side .panel {
+    padding: 17px;
+  }
+  .feed-side .filters {
+    gap: 12px;
+  }
+  .feed-side .matches .chips {
+    margin: 8px 0;
+  }
+  .feed-side .matches small {
+    font-size: 12px;
+  }
+}
+/* Узкое окно или телефон в альбомной ориентации. */
+@media (max-width: 760px), (max-height: 540px) {
+  .content:has(.job) {
+    padding-block: clamp(6px, 1.55dvh, 14px) clamp(7px, 1.35dvh, 12px);
+  }
+  .workspace:has(.job) .bar-inner {
+    min-height: calc(clamp(50px, 6.8dvh, 58px) + env(safe-area-inset-top));
+  }
+  .feed-title {
+    align-items: center;
+    margin-bottom: 10px;
+    gap: 6px;
+  }
+  .content:has(.job) .feed-title {
+    margin-bottom: clamp(6px, 1.1dvh, 10px);
+  }
+  .feed-title h1 {
+    font-size: clamp(23px, 6.5vw, 28px);
+  }
+  .session-count {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .session-count b {
+    font-size: 12px;
+  }
+  .session-count span {
+    margin-inline: 2px;
+  }
+  .feed-grid {
+    display: block;
+  }
+  .feed-side {
+    display: none;
+  }
+  .mobile-filter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+    width: 100%;
+    margin-bottom: clamp(8px, 1.4dvh, 12px);
+    gap: 12px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: white;
+    padding: 8px 12px;
+    font-size: 14px;
+    font-weight: 750;
+    min-height: 44px;
+  }
+  .mobile-filter span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mobile-filter b {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-size: 13px;
+  }
+  .mobile-filter svg {
+    width: 16px;
+  }
+  .content:has(.job) .demo-banner {
+    padding: 5px 12px;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .deck:has(.job) {
+    height: 100%;
+    gap: clamp(8px, 1.45dvh, 13px);
+  }
+  .decisions {
+    gap: 9px;
+  }
+  .decisions .btn {
+    font-size: clamp(14px, 3.85vw, 16px);
+    gap: 6px;
+    min-height: clamp(44px, 6dvh, 50px);
+    padding: 10px 7px;
+  }
+  .decisions svg {
+    width: 18px;
+    height: 18px;
+  }
+  .job-detail {
+    gap: 12px;
+  }
+  .job-detail .matches {
+    padding: 12px;
+  }
+  .job-detail .job-info p {
+    font-size: 15px;
+  }
+  .job-detail .job-head .score small {
+    display: none;
+  }
+  .job-detail .score strong {
+    width: 48px;
+    height: 48px;
+  }
+  .job-detail .employer {
+    font-size: 15px;
+  }
+  .job-detail .employer .avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+  .job-links .text-link {
+    font-size: 13px;
+  }
+}
+@media (max-width: 370px) {
+  .session-count {
+    font-size: 10px;
+    gap: 3px;
+  }
+  .session-count b {
+    font-size: 11px;
+  }
+}
+@media (max-height: 560px) {
+  .content:has(.job) .feed-title,
+  .content:has(.job) .demo-banner {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .demo:has(.job) .bar .brand::after {
+    content: 'Демо';
+    letter-spacing: 0;
+    font-size: 11px;
+    padding: 4px;
+    background: var(--lavender);
+    border-radius: 6px;
+  }
+}
+@media (max-height: 490px) and (min-width: 540px) {
+  .deck:has(.job) {
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) clamp(136px, 24vw, 180px);
+  }
+  .decisions {
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+  }
+  .decisions .btn {
+    flex: none;
+  }
+  .content:has(.job) .mobile-filter {
+    margin-bottom: 6px;
+  }
+}
+
+/* Размеры определяет реальное место под карточку, включая открытые панели браузера. */
+@container card-slot (max-width: 580px) or (max-height: 480px) {
+  .job {
+    padding: clamp(12px, 3.8cqh, 20px) clamp(13px, 4.6cqw, 20px) 5px;
+  }
+  .job .score {
+    gap: 3px;
+    flex-direction: column;
+  }
+  .job .score small {
+    font-size: 10px;
+  }
+  .job .score strong {
+    width: 50px;
+    height: 50px;
+  }
+  .job .score span {
+    width: calc(100% - 8px);
+    height: calc(100% - 8px);
+    font-size: 14px;
+  }
+  .job .employer {
+    gap: 10px;
+    font-size: 15px;
+  }
+  .job .employer .avatar {
+    width: 41px;
+    height: 41px;
+    border-radius: 13px;
+    font-size: 18px;
+  }
+  .job .employer small {
+    font-size: 12px;
+  }
+  .job .job-title {
+    font-size: clamp(20px, 6.1cqw, 26px);
+    margin-top: clamp(8px, 2.1cqh, 14px);
+  }
+  .job .pay {
+    margin-top: 6px;
+    gap: 3px 8px;
+  }
+  .job .pay b {
+    font-size: clamp(16px, 5cqw, 20px);
+  }
+  .job .pay small {
+    font-size: 12px;
+  }
+  .job .job-meta {
+    gap: 6px 12px;
+  }
+  .job .job-meta > span {
+    font-size: 13px;
+    gap: 5px;
+    max-width: calc(50% - 6px);
+  }
+  .job .job-meta svg {
+    width: 15px;
+    height: 15px;
+  }
+  .job .job-skills {
+    gap: 5px;
+  }
+  .job .job-skills .tag {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  .job .job-links {
+    padding-top: 1px;
+  }
+}
+@container card-slot (max-height:425px) {
+  .job {
+    padding: 12px 14px 3px;
+  }
+  .job .score small {
+    display: none;
+  }
+  .job .score strong {
+    width: 44px;
+    height: 44px;
+  }
+  .job .score span {
+    font-size: 13px;
+    width: calc(100% - 6px);
+    height: calc(100% - 6px);
+  }
+  .job .employer {
+    font-size: 14px;
+  }
+  .job .employer small {
+    margin-top: 0;
+  }
+  .job .employer .avatar {
+    width: 37px;
+    height: 37px;
+  }
+  .job .job-title {
+    font-size: 20px;
+    margin-top: 8px;
+  }
+  .job .pay {
+    margin-top: 4px;
+  }
+  .job .pay b {
+    font-size: 16px;
+  }
+  .job .pay small {
+    font-size: 11px;
+  }
+  .job .job-meta {
+    margin-top: 9px;
+    row-gap: 4px;
+  }
+  .job .job-meta > span {
+    font-size: 12px;
+  }
+  .job .job-skills {
+    margin-top: 8px;
+  }
+  .job .job-skills .tag {
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+  .job .job-info {
+    margin-block: 9px 5px;
+  }
+  .job .job-info p {
+    font-size: 14px;
+  }
+}
+@container card-slot (max-height:330px) {
+  .job {
+    padding: 10px 12px 1px;
+  }
+  .job .job-title {
+    font-size: 18px;
+    margin-top: 6px;
+  }
+  .job .pay small {
+    display: none;
+  }
+  .job .score strong {
+    width: 39px;
+    height: 39px;
+  }
+  .job .score span {
+    font-size: 12px;
+  }
+  .job .job-skills {
+    display: none;
+  }
+  .job .job-info {
+    margin-block: 6px 4px;
+  }
+}
+@container card-slot (max-height:245px) {
+  .job .job-info {
+    margin: 0;
+  }
+  .job .job-meta {
+    margin-top: 6px;
+  }
+  .job .job-title {
+    -webkit-line-clamp: 1;
+  }
+}
+@container card-slot (max-height:190px) {
+  .job .job-meta {
+    display: none;
+  }
+  .job .job-title {
+    font-size: 17px;
+  }
+}
+@container card-slot (max-height:155px) {
+  .job {
+    padding: 4px 10px 0;
+  }
+  .job .employer small,
+  .job .employer .avatar {
+    display: none;
+  }
+  .job .score strong {
+    height: 29px;
+    width: auto;
+    background: none !important;
+  }
+  .job .score span {
+    width: auto;
+    height: auto;
+    color: var(--accent);
+    font-size: 14px;
+  }
+  .job .job-title {
+    margin-top: 0;
+  }
+  .job .pay b {
+    font-size: 14px;
+  }
+}
