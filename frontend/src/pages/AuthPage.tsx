@@ -30,6 +30,8 @@ function Password(props: InputHTMLAttributes<HTMLInputElement>) {
 }
 export default function AuthPage({ mode }: { mode: Mode }) {
   const [params] = useSearchParams()
+  const verification = mode === 'login' ? params.get('verification') : null
+  const linkFailed = verification === 'invalid' || verification === 'expired'
   const token = params.get('token')
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
@@ -67,6 +69,8 @@ export default function AuthPage({ mode }: { mode: Mode }) {
     const password = String(form.get('password') ?? '')
     const name = String(form.get('name') ?? '').trim()
     if (mode === 'register' && !name) return setError('Укажи имя.')
+    if (confirm && (password.trim().length < 12 || !/\p{L}/u.test(password)))
+      return setError('Используй не менее 12 символов, включая буквы.')
     if (confirm && password !== form.get('confirm')) return setError('Пароли не совпадают.')
     const address = email.trim()
     const body =
@@ -163,6 +167,15 @@ export default function AuthPage({ mode }: { mode: Mode }) {
           ) : (
             <>
               <h1>{heading}</h1>
+              {verification === 'success' && (
+                <p className="success-text" role="status">Почта подтверждена. Войди в JobSwi.</p>
+              )}
+              {linkFailed && (
+                <p role="status">
+                  {verification === 'expired' ? 'Срок ссылки истёк.' : 'Ссылка недействительна или уже использована.'}
+                  {' '}Если почта уже подтверждена, войди. Иначе введи почту и запроси новое письмо.
+                </p>
+              )}
               {mode === 'request' && (
                 <p>Укажи почту от аккаунта JobSwi. Пришлём ссылку для смены пароля.</p>
               )}
@@ -217,7 +230,7 @@ export default function AuthPage({ mode }: { mode: Mode }) {
                       minLength={confirm ? 12 : 1}
                       autoComplete={confirm ? 'new-password' : 'current-password'}
                     />
-                    {confirm && <small>От 12 до 128 символов</small>}
+                    {confirm && <small>12–128 символов с буквами. Попробуй несколько несвязанных слов.</small>}
                   </div>
                 )}
                 {confirm && (
@@ -233,7 +246,7 @@ export default function AuthPage({ mode }: { mode: Mode }) {
                   </div>
                 )}
                 <ErrorLine text={error} />
-                {resend && again}
+                {(resend || (linkFailed && email.trim())) && again}
                 {mode === 'reset' && error && (
                   <Link className="text-link" to="/password-reset">
                     Запросить новую ссылку

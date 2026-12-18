@@ -10,3 +10,4 @@ httpx
 PyJWT
 alembic
 httpx2
+zxcvbn==4.5.0

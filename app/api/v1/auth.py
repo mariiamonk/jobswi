@@ -7,9 +7,12 @@ from fastapi import (
     Depends,
     HTTPException,
     Query,
+    Request,
     Response,
     status,
 )
+from fastapi.responses import RedirectResponse
+from app.core.password_policy import check_new_password
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -94,6 +97,7 @@ def register_user(
 ):
     email = str(user_data.email)
 
+    check_new_password(user_data.password, email, user_data.name or "")
     existing_user = db.scalar(
         select(User).where(User.email == email)
     )
@@ -133,10 +137,25 @@ def register_user(
 
 @router.get("/verify-email")
 def verify_email(
-    token: str = Query(min_length=1, max_length=256),
+    request: Request,
+    token: str = Query(default=""),
     db: Session = Depends(get_db),
 ):
     """Подтверждает адрес по одноразовому токену из письма"""
+
+    browser = "text/html" in request.headers.get("accept", "").lower()
+
+    def redirect(result: str):
+        return RedirectResponse(
+            "/login?verification=" + result,
+            status_code=303,
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+        )
+
+    if not 1 <= len(token) <= 256:
+        if browser:
+            return redirect("invalid")
+        raise HTTPException(status_code=422, detail="Некорректная ссылка")
 
     token_hash = hash_token(token)
 
@@ -147,6 +166,8 @@ def verify_email(
     )
 
     if user is None:
+        if browser:
+            return redirect("invalid")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Ссылка недействительна или уже использована",
@@ -161,6 +182,8 @@ def verify_email(
         user.email_verification_token_hash = None
         user.email_verification_expires_at = None
         db.commit()
+        if browser:
+            return redirect("expired")
 
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -176,6 +199,8 @@ def verify_email(
 
     db.commit()
 
+    if browser:
+        return redirect("success")
     return {
         "message": "Email подтверждён. Теперь можно войти в аккаунт."
     }
@@ -360,6 +385,7 @@ def confirm_password_reset(
             ),
         )
 
+    check_new_password(reset_data.new_password, user.email, user.profile.name if user.profile and user.profile.name else "")
     user.password_hash = hash_password(reset_data.new_password)
     user.password_reset_token_hash = None
     user.password_reset_expires_at = None
