@@ -130,7 +130,7 @@ export default function Analytics({
                     'Порций ленты': s.runs,
                     Ошибок: s.errors,
                     'Среднее время ленты': s.avg_ms === null ? '—' : Math.round(s.avg_ms) + ' мс',
-                    Получено: s.scanned,
+                    'Проверено записей (с повторами)': s.scanned,
                     'В выдаче': s.returned,
                     Показано: s.shown,
                     'Открыли описание': s.details,

@@ -198,10 +198,12 @@ def build_feed(
             elif item.get('archived'):
                 why = 'archived'
             elif not salary_matches(get_salary(item), minimum, maximum):
-                why = 'salary'
+                why = 'salary' if get_salary(item) else 'missing_salary'
             elif not neural and not title_matches(item['name'], terms):
                 why = 'title'
-            elif allowed and (item.get('experience') or {}).get('id') not in allowed:
+            elif (allowed and (item.get('experience') or {}).get('id') not in allowed
+                  and not (provider in providers.it_sources.SOURCES
+                           and not (item.get('experience') or {}).get('id'))):
                 why = 'experience'
             elif (provider,str(item['id'])) in candidates:
                 why = 'duplicate'
@@ -245,13 +247,15 @@ def build_feed(
         if 'error' in result:
             errors[provider] = result['error']
             continue
+        if result.get('stale'):
+            errors[provider] = 'stale_timeout'
         reasons[provider].update(result['excluded'])
         filtered = sum(result['excluded'].values())
         scanned += filtered
         counts[provider]['scanned'] += filtered
         ingest(provider,result['items'])
         more |= result['more'] or batch_page+1 < providers.term_count(preference)
-    failed = len(errors)==len(sources) and cursor==page
+    failed = len(errors)==len(sources) and cursor==page and 'stale_timeout' not in errors.values()
     unavailable = [providers.NAMES[k] for k,v in errors.items() if v != 'pending']
     if unavailable:
         warning = 'Не удалось загрузить часть вакансий (' + ', '.join(unavailable) + ').'

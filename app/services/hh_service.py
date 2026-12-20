@@ -13,6 +13,7 @@ _token_lock = threading.Lock()
 
 
 _resume_at = 0.0
+_token_backoff = 0.0
 
 
 class HHServiceError(Exception):
@@ -49,12 +50,14 @@ def check_limit(response):
 def get_application_token() -> str:
     """Получает токен приложения и сохраняет его в памяти"""
 
-    global _application_token
+    global _application_token, _token_backoff
 
     with _token_lock:
         if _application_token is not None:
             return _application_token
 
+        if time.monotonic() < _token_backoff:
+            raise HHServiceError("HeadHunter: временная пауза после HTTP 403")
         try:
             response = httpx.post(
                 f"{HH_API_URL}/token",
@@ -72,6 +75,8 @@ def get_application_token() -> str:
             response.raise_for_status()
 
         except httpx.HTTPStatusError as error:
+            if error.response.status_code == 403:
+                _token_backoff = time.monotonic() + 60
             raise HHServiceError(
                 "HeadHunter не выдал токен приложения: "
                 f"HTTP {error.response.status_code}"

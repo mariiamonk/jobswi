@@ -47,7 +47,7 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def create_access_token(user_id: int, auth_version: int = 0) -> str:
+def create_access_token(user_id: int, auth_version: int = 0, family: str | None = None) -> str:
     """Создаёт JWT-токен для пользователя с версией авторизации."""
     expires_at = datetime.now(timezone.utc) + timedelta(
         minutes=settings.access_token_expire_minutes
@@ -58,6 +58,7 @@ def create_access_token(user_id: int, auth_version: int = 0) -> str:
         "exp": expires_at,
         "token_type": "access",
         "ver": auth_version,
+        "sid": family,
     }
 
     return jwt.encode(

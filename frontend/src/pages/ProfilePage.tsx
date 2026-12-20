@@ -1,3 +1,4 @@
+import { Sessions } from "../components/Operations"
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -125,6 +126,7 @@ export default function ProfilePage() {
         <h1>Мой профиль</h1>
         {!!data?.length && create}
       </div>
+      <Sessions />
       <div className="profile-layout">
         <Account />
         <section className="saved-searches">

@@ -74,6 +74,12 @@ export function Users({ items, me, ask }: { items: AdminUser[]; me: User; ask: A
               {block ? 'Активен' : 'Заблокирован'}
             </span>,
             <div key="actions" className="row-actions">
+              {me.role === 'superadmin' && user.role === 'user' && (
+                <button className="danger-text" onClick={()=>ask({
+                  title:'Удалить аккаунт, поиски и избранное навсегда?', target:user.email,
+                  path:path+'/purge', method:'DELETE', danger:true, label:'Удалить навсегда'
+                })}>Удалить</button>
+              )}
               {user.role === 'user' && user.id !== me.id && (
                 <button
                   className={block ? 'danger-text' : ''}
@@ -123,11 +129,13 @@ export function Users({ items, me, ask }: { items: AdminUser[]; me: User; ask: A
   )
 }
 export function Vacancies({
+  purge,
   items,
   ask,
   check,
   pending,
 }: {
+  purge: boolean
   items: AdminJob[]
   ask: Ask
   check: (id: number) => void
@@ -174,6 +182,12 @@ export function Vacancies({
             </span>,
             date(job.fetched_at, true),
             <div key="actions" className="row-actions">
+              {purge && job.is_hidden && (
+                <button className="danger-text" onClick={()=>ask({
+                  title:'Удалить вакансию из базы и избранного всех пользователей? Возможен повторный импорт.',
+                  target:job.name, path:path+'/purge', method:'DELETE', danger:true, label:'Удалить навсегда'
+                })}>Удалить</button>
+              )}
               {['hh', 'superjob', 'trudvsem'].includes(job.source) && (
                 <button disabled={pending !== null} onClick={() => check(job.id)}>
                   {pending === job.id ? 'Проверяем…' : 'Проверить'}

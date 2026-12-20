@@ -208,8 +208,24 @@ def read(source, term, city, page, size):
             if _pause.get(source,0)>monotonic():
                 return {'error':'rate_limit'}
         try:
-            result = download(*key)
+            try:
+                result = download(*key)
+            except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.HTTPStatusError) as failure:
+                if isinstance(failure, httpx.HTTPStatusError) and (
+                    failure.response.status_code not in (502, 503, 504)
+                    or 'Retry-After' in failure.response.headers
+                ):
+                    raise
+                if source != 'trudvsem':
+                    raise
+                from time import sleep
+                sleep(.35)
+                result = download(*key)
         except httpx.TimeoutException:
+            with _lock:
+                old = _cache.get(key)
+                if source == 'trudvsem' and old and old[0] + 420 > monotonic():
+                    return dict(old[1], cached=True, stale=True)
             return {'error':'timeout'}
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code

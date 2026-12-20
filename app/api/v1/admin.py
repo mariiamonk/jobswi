@@ -562,3 +562,95 @@ def export_training(days: int = Query(7,ge=1,le=90),
     add_audit_log(db,admin,'training_export','analytics',None,f'Дней: {days}, строк: {len(rows)}')
     db.commit()
     return JSONResponse({'rows':rows,'truncated':len(records)>5000},headers={'Cache-Control':'no-store'})
+
+
+@router.post("/users/{uid}/unlock")
+def clear_login_limit(uid: int, admin: User = Depends(get_current_admin),
+                      db: Session = Depends(get_db)):
+    u = db.get(User, uid, with_for_update=True)
+    if not u or (u.role != "user" and admin.role != "superadmin"):
+        raise HTTPException(403, "Недоступно")
+    u.failed_logins = u.login_until = 0
+    add_audit_log(db, admin, "login_unlocked", "user", uid, None)
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/users/{uid}/purge")
+def purge_account(uid: int, admin: User = Depends(get_current_superadmin),
+                  db: Session = Depends(get_db)):
+    from sqlalchemy import delete
+    u = db.get(User, uid, with_for_update=True)
+    if not u or u.role != "user" or uid == admin.id:
+        raise HTTPException(403, "Удалять можно только обычных пользователей")
+    add_audit_log(db, admin, "account_deleted", "user", uid, None)
+    db.execute(delete(User).where(User.id == uid))
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/vacancies/{vid}/purge")
+def purge_listing(vid: int, admin: User = Depends(get_current_superadmin),
+                  db: Session = Depends(get_db)):
+    from sqlalchemy import delete
+    v = db.get(Vacancy, vid, with_for_update=True)
+    if not v or not v.is_hidden:
+        raise HTTPException(409, "Сначала скройте вакансию")
+    add_audit_log(db, admin, "vacancy_deleted", "vacancy", vid, v.source)
+    db.execute(delete(Vacancy).where(Vacancy.id == vid))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/diagnostics")
+def diagnostics(admin: User = Depends(get_current_admin), db: Session = Depends(get_db)):
+    from app.services.providers import active
+    from app.db.models import FeedRun
+    import time
+    checks = db.scalars(select(AdminAuditLog).where(
+        AdminAuditLog.target_type == "provider").order_by(AdminAuditLog.id.desc()).limit(100))
+    logs = [dict(source=x.target_id, at=x.created_at, result=x.target_label) for x in checks]
+    locks = db.scalars(select(User).where(User.login_until > int(time.time())))
+    blocked = [dict(id=x.id, email=x.email, until=x.login_until) for x in locks
+               if x.role == 'user' or admin.role == 'superadmin']
+    rows = db.scalars(select(FeedRun).order_by(FeedRun.id.desc()).limit(100))
+    return dict(enabled=active(), logs=logs, blocked=blocked, batches=[
+        dict(source=r.source, at=r.created, error=r.error, scanned=r.scanned,
+             returned=r.returned, excluded=r.excluded) for r in rows])
+
+
+@router.post("/diagnostics/{source}")
+def probe_source(source: str, admin: User = Depends(get_current_admin),
+                 db: Session = Depends(get_db)):
+    import time
+    import httpx
+    from app.services import providers, hh_service
+    if not providers.active().get(source):
+        raise HTTPException(404, "Источник отключён")
+    last = db.scalar(select(AdminAuditLog).where(
+        AdminAuditLog.target_type == "provider", AdminAuditLog.target_id == source,
+        AdminAuditLog.created_at > datetime.now(timezone.utc) - timedelta(seconds=30)))
+    if last:
+        raise HTTPException(429, "Повторите через 30 секунд")
+    start = time.monotonic()
+    try:
+        if source == "hh":
+            result = hh_service.search_vacancies(text="продавец", area=1, page=0, per_page=5)
+        elif source == "geekjob":
+            result = {"items": providers.it_sources.geekjob(providers.timeout_for(source), fresh=True)[:5]}
+        else:
+            term = {"geekjob": "", "habr": "Python"}.get(source, "продавец")
+            result = providers.download(source, term, "", 0, 5)
+        label = f"Ответ получен, карточек: {len(result['items'])}"
+    except Exception as exc:
+        root = exc.__cause__ or exc
+        if isinstance(root, httpx.HTTPStatusError):
+            label = f"HTTP {root.response.status_code}"
+        elif isinstance(exc, HHServiceError) and "403" in str(exc):
+            label = "Пауза после HTTP 403"
+        else:
+            label = type(root).__name__
+    label += f" ({time.monotonic()-start:.2f} с)"
+    add_audit_log(db, admin, "source_check", "provider", source, label)
+    db.commit()
+    return {"result": label}

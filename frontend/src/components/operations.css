@@ -1,0 +1,6 @@
+.js-ops{background:#ffffffde;padding:18px 22px;margin:16px 0;border-radius:16px;overflow-wrap:anywhere}
+.js-ops summary{font-weight:700;cursor:pointer}
+.js-ops button{padding:9px 14px;margin:6px 10px 6px 0;background:#f7e1d3;color:#30241f;border-radius:10px;cursor:pointer}
+.js-ops :disabled{opacity:.55}
+.js-ops :is(h3,details,p){margin:12px 0}
+.js-ops details{max-height:300px;overflow:auto}

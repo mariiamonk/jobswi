@@ -249,10 +249,24 @@ def login_user(
         select(User).where(User.email == str(user_data.email))
     )
 
+    if user:
+        user = db.scalar(select(User).where(User.id == user.id).with_for_update()
+                         .execution_options(populate_existing=True))
+    timestamp = int(datetime.now(timezone.utc).timestamp())
+    if user and user.login_until > timestamp:
+        raise HTTPException(429, "Вход временно ограничен. Повторите позже.",
+                            headers={"Retry-After": str(user.login_until - timestamp)})
+    if user and user.login_until:
+        user.failed_logins = user.login_until = 0
     if user is None or not verify_password(
         user_data.password,
         user.password_hash,
     ):
+        if user and user.is_active:
+            user.failed_logins += 1
+            if user.failed_logins >= 5:
+                user.login_until = timestamp + 900
+            db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Неверный email или пароль",
@@ -272,6 +286,8 @@ def login_user(
         )
 
     now = datetime.now(timezone.utc)
+    user.failed_logins = user.login_until = 0
+    family = secrets.token_hex(16)
     user.last_login_at = now
     refresh_token = create_refresh_token()
 
@@ -279,7 +295,7 @@ def login_user(
         RefreshToken(
             user_id=user.id,
             token_hash=hash_token(refresh_token),
-            family_id=str(secrets.token_hex(16)),
+            family_id=family,
             expires_at=now + timedelta(
                 days=settings.refresh_token_expire_days
             ),
@@ -297,7 +313,7 @@ def login_user(
         path="/api/v1/auth",
     )
 
-    access_token = create_access_token(user.id, user.auth_version)
+    access_token = create_access_token(user.id, user.auth_version, family)
 
     return {
         "access_token": access_token,
@@ -386,6 +402,7 @@ def confirm_password_reset(
         )
 
     check_new_password(reset_data.new_password, user.email, user.profile.name if user.profile and user.profile.name else "")
+    user.failed_logins = user.login_until = 0
     user.password_hash = hash_password(reset_data.new_password)
     user.password_reset_token_hash = None
     user.password_reset_expires_at = None
@@ -527,7 +544,7 @@ def refresh_access_token(
     )
 
     return {
-        "access_token": create_access_token(user.id, user.auth_version),
+        "access_token": create_access_token(user.id, user.auth_version, stored_token.family_id),
         "token_type": "bearer",
     }
 
@@ -571,3 +588,29 @@ def read_current_user(
 ):
     """Возвращает профиль авторизованного пользователя"""
     return current_user
+
+@router.get("/sessions")
+def sessions(jobswi_refresh_token: str | None = Cookie(None),
+             user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    current = hash_token(jobswi_refresh_token) if jobswi_refresh_token else None
+    rows = db.scalars(select(RefreshToken).where(
+        RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None),
+        RefreshToken.expires_at > datetime.now(timezone.utc)
+    ).order_by(RefreshToken.created_at.desc()))
+    return [dict(id=r.family_id, current=r.token_hash == current, expires=r.expires_at)
+            for r in rows]
+
+
+@router.delete("/sessions/{family}")
+def end_session(family: str, user: User = Depends(get_current_user),
+                db: Session = Depends(get_db)):
+    rows = db.scalars(select(RefreshToken).where(
+        RefreshToken.user_id == user.id, RefreshToken.family_id == family
+    ).with_for_update()).all()
+    if not rows:
+        raise HTTPException(404, "Сеанс не найден")
+    db.execute(update(RefreshToken).where(
+        RefreshToken.user_id == user.id, RefreshToken.family_id == family,
+        RefreshToken.revoked_at.is_(None)).values(revoked_at=datetime.now(timezone.utc)))
+    db.commit()
+    return {"ok": True}

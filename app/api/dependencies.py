@@ -65,6 +65,14 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    if payload.get("sid"):
+        from app.db.models import RefreshToken
+        from sqlalchemy import select, func
+        if db.scalar(select(RefreshToken.id).where(
+            RefreshToken.user_id == user.id, RefreshToken.family_id == payload["sid"],
+            RefreshToken.revoked_at.is_(None), RefreshToken.expires_at > func.now()
+        ).limit(1)) is None:
+            raise HTTPException(401, "Сеанс завершён")
     return user
 
 

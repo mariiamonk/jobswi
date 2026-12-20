@@ -118,10 +118,10 @@ def fetch(url, timeout, params=None):
         return bytes(data)
 
 
-def geekjob(timeout):
+def geekjob(timeout, fresh=False):
     global _snapshot, _retry
     with _geek_lock:
-        if monotonic() < _snapshot[0]:
+        if not fresh and monotonic() < _snapshot[0]:
             return _snapshot[1]
         if monotonic() < _retry:
             raise httpx.ReadTimeout('cooldown')
@@ -158,13 +158,22 @@ def search(source, term, city, page, size, timeout):
         rows = geekjob(timeout)
     terms = get_title_terms(SimpleNamespace(position=term, positions=[]))
     selected = {}
+    from collections import Counter
+    reasons = Counter()
     for row in rows:
-        if city and normalize(city) not in [normalize(x) for x in row['area']['name'].split(',')]:
+        locations = {normalize(x.removeprefix('г. ').strip()) for x in row['area']['name'].split(',')}
+        if 'moscow' in locations:
+            locations.add('москва')
+        if city and normalize(city) not in locations:
+            reasons['city'] += 1
             continue
         if source == 'geekjob' and terms and not title_matches(row['name'], terms):
+            reasons['title'] += 1
             continue
+        if row['id'] in selected:
+            reasons['duplicate'] += 1
         selected[row['id']] = row
     items = list(selected.values())[start:start+size]
     skipped = len(rows)-len(selected) if not page else 0
     return dict(items=items, more=start+size < len(selected), scanned=len(items)+skipped,
-                excluded={'city_title_or_duplicate': skipped} if skipped else {})
+                excluded=dict(reasons) if skipped else {})

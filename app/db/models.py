@@ -21,6 +21,8 @@ class Base(DeclarativeBase):
 
 class User(Base):
     __tablename__ = "users"
+    failed_logins: Mapped[int] = mapped_column(Integer, server_default="0")
+    login_until: Mapped[int] = mapped_column(Integer, server_default="0")
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(

@@ -1,3 +1,4 @@
+import { Diagnostics } from "../components/Operations"
 import Analytics from '../features/admin/Analytics'
 import { platforms } from '../shared/format'
 import { useState, type FormEvent } from 'react'
@@ -152,6 +153,7 @@ export default function AdminPage() {
       ) : (
         <Loading>Загружаем статистику…</Loading>
       )}
+      <Diagnostics />
       <Analytics revision={revision} canExport={user?.role === 'superadmin'} />
       <section className="panel control">
         <nav className="tabs" aria-label="Разделы управления">
@@ -226,6 +228,7 @@ export default function AdminPage() {
               <Users items={data.items as AdminUser[]} me={user} ask={ask} />
             ) : tab === 'vacancies' ? (
               <Vacancies
+                purge={user?.role === "superadmin"}
                 items={data.items as AdminJob[]}
                 pending={pending}
                 check={check}
